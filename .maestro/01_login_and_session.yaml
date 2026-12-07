@@ -1,0 +1,36 @@
+appId: com.motosteel.inventory
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+# Escenario 01: Inicio de sesión y persistencia tras reinicio de la app
+- launchApp:
+    clearState: true
+
+- assertVisible: "Iniciar Sesión"
+- assertVisible: "MOTO STEEL"
+
+# Validación de campos vacíos
+- tapOn: "Ingresar al Sistema"
+- assertVisible: "Por favor ingrese su correo electrónico y contraseña."
+
+# Login válido con usuario de prueba controlado
+- tapOn: "empleado@motosteel.com"
+- inputText: ${EMAIL}
+- tapOn: "••••••••"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "Ingresar al Sistema"
+
+- extendedWaitUntil:
+    visible: "Indicadores Clave del Inventario"
+    timeout: 15000
+
+# Verificar persistencia de sesión (SecureStore) tras cerrar y relanzar sin limpiar estado
+- stopApp
+- launchApp:
+    clearState: false
+
+- extendedWaitUntil:
+    visible: "Indicadores Clave del Inventario"
+    timeout: 15000

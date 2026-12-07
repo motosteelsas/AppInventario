@@ -39,3 +39,11 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# testing artifacts & local test secrets
+coverage/
+playwright-report/
+test-results/
+.env.test
+tests/
+.env

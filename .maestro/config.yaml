@@ -1,0 +1,6 @@
+flows:
+  - "01_login_and_session.yaml"
+  - "02_navigation_and_inventory.yaml"
+  - "03_create_product_variants.yaml"
+  - "04_register_movements.yaml"
+  - "05_offline_recovery.yaml"

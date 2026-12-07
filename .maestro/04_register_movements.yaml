@@ -1,0 +1,95 @@
+appId: com.motosteel.inventory
+---
+# Escenario 04: Registro de movimiento de entrada, validación de sobregiro y salida válida
+- launchApp:
+    clearState: false
+
+- extendedWaitUntil:
+    visible: "Módulos y Gestión del Sistema"
+    timeout: 10000
+
+# 1. Entrada (+5 unidades a $32.000)
+- scrollUntilVisible:
+    element: "Operaciones Directas de Bodega"
+    direction: DOWN
+- tapOn: "Operaciones Directas de Bodega"
+
+- extendedWaitUntil:
+    visible: "Entrada de Inventario"
+    timeout: 10000
+
+- tapOn: "Agregar Producto"
+- scrollUntilVisible:
+    element: "Bomba Maestro Test"
+    direction: DOWN
+- tapOn:
+    text: "Bomba Maestro Test"
+    index: 0
+
+- tapOn:
+    text: "0.00"
+    index: 0
+- inputText: "5"
+- tapOn:
+    text: "0.00"
+    index: 1
+- inputText: "32000"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element: "Confirmar y Registrar Movimiento"
+    direction: DOWN
+- tapOn: "Confirmar y Registrar Movimiento"
+
+- extendedWaitUntil:
+    visible: "Indicadores Clave del Inventario"
+    timeout: 15000
+
+# 2. Salida: primero validar bloqueo de sobregiro (999) y luego despacho válido (2)
+- scrollUntilVisible:
+    element: "Operaciones Directas de Bodega"
+    direction: DOWN
+- tapOn: "Operaciones Directas de Bodega"
+
+- extendedWaitUntil:
+    visible: "Salida"
+    timeout: 10000
+- tapOn: "Salida"
+- assertVisible: "Salida de Inventario"
+
+- tapOn: "Agregar Producto"
+- scrollUntilVisible:
+    element: "Bomba Maestro Test"
+    direction: DOWN
+- tapOn:
+    text: "Bomba Maestro Test"
+    index: 0
+
+- tapOn:
+    text: "0.00"
+    index: 0
+- inputText: "999"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element: "Confirmar y Registrar Movimiento"
+    direction: DOWN
+- tapOn: "Confirmar y Registrar Movimiento"
+- assertVisible: "No es posible despachar 999 unidades"
+
+- scrollUntilVisible:
+    element: "999"
+    direction: UP
+- tapOn: "999"
+- eraseText: 3
+- inputText: "2"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element: "Confirmar y Registrar Movimiento"
+    direction: DOWN
+- tapOn: "Confirmar y Registrar Movimiento"
+
+- extendedWaitUntil:
+    visible: "Indicadores Clave del Inventario"
+    timeout: 15000

@@ -1,0 +1,23 @@
+appId: com.motosteel.inventory
+---
+# Escenario 05: Comportamiento sin conexión y recuperación de conectividad (Android)
+- launchApp:
+    clearState: false
+
+- extendedWaitUntil:
+    visible: "Indicadores Clave del Inventario"
+    timeout: 10000
+
+# Activar modo avión -> OfflineBanner debe aparecer automáticamente vía NetInfo
+- setAirplaneMode: enabled
+
+- extendedWaitUntil:
+    visible: "Sin conexión a internet • Operaciones de inventario deshabilitadas"
+    timeout: 15000
+
+# Recuperar conectividad -> OfflineBanner debe desaparecer
+- setAirplaneMode: disabled
+
+- extendedWaitUntil:
+    notVisible: "Sin conexión a internet • Operaciones de inventario deshabilitadas"
+    timeout: 15000

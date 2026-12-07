@@ -1,0 +1,60 @@
+appId: com.motosteel.inventory
+---
+# Escenario 03: Formulario de creación de producto con variaciones y validación
+- launchApp:
+    clearState: false
+
+- scrollUntilVisible:
+    element: "Catálogo de Productos"
+    direction: DOWN
+- tapOn: "Catálogo de Productos"
+
+- extendedWaitUntil:
+    visible: "Nuevo Producto"
+    timeout: 10000
+- tapOn: "Nuevo Producto"
+
+# Validación de nombre obligatorio
+- scrollUntilVisible:
+    element: "Guardar Producto"
+    direction: DOWN
+- tapOn: "Guardar Producto"
+- assertVisible: "El nombre del producto es obligatorio."
+
+# Completar formulario con variaciones
+- scrollUntilVisible:
+    element: "Ej: Bomba delantera 3D"
+    direction: UP
+- tapOn: "Ej: Bomba delantera 3D"
+- inputText: "Bomba Maestro Test"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element: "Con Variaciones (Colores / Acabados)"
+    direction: DOWN
+- tapOn: "Con Variaciones (Colores / Acabados)"
+
+- scrollUntilVisible:
+    element: "Cromada"
+    direction: DOWN
+- tapOn: "Cromada"
+- tapOn: "Negra"
+
+- scrollUntilVisible:
+    element: "Ej: 45000"
+    direction: UP
+- tapOn: "Ej: 45000"
+- inputText: "30000"
+- tapOn: "Ej: 75000"
+- inputText: "55000"
+- hideKeyboard
+- tapOn: "Aplicar a todas"
+
+- scrollUntilVisible:
+    element: "Guardar 2 Variaciones"
+    direction: DOWN
+- tapOn: "Guardar 2 Variaciones"
+
+- extendedWaitUntil:
+    visible: "Bomba Maestro Test"
+    timeout: 15000

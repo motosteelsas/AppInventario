@@ -1,0 +1,47 @@
+appId: com.motosteel.inventory
+---
+# Escenario 02: Navegación entre módulos y consulta de catálogo/movimientos
+- launchApp:
+    clearState: false
+
+- extendedWaitUntil:
+    visible: "Módulos y Gestión del Sistema"
+    timeout: 10000
+
+# 1. Ir a Catálogo de Productos y probar buscador
+- scrollUntilVisible:
+    element: "Catálogo de Productos"
+    direction: DOWN
+- tapOn: "Catálogo de Productos"
+
+- extendedWaitUntil:
+    visible: "Buscar producto o variación (ej: Bomba, Cromada, Negro-Azul)..."
+    timeout: 10000
+
+- tapOn: "Buscar producto o variación (ej: Bomba, Cromada, Negro-Azul)..."
+- inputText: "Bomba"
+- hideKeyboard
+- assertVisible: "Bomba"
+
+# 2. Volver al inicio mediante el logotipo persistente del encabezado
+- tapOn: "MOTO STEEL"
+- extendedWaitUntil:
+    visible: "Módulos y Gestión del Sistema"
+    timeout: 10000
+
+# 3. Ir a Movimientos de Inventario (Kardex) y regresar al inicio
+- scrollUntilVisible:
+    element: "Movimientos de Inventario"
+    direction: DOWN
+- tapOn: "Movimientos de Inventario"
+
+- extendedWaitUntil:
+    visible: "Todos"
+    timeout: 10000
+- assertVisible: "Entrada"
+- assertVisible: "Salida"
+
+- tapOn: "MOTO STEEL"
+- extendedWaitUntil:
+    visible: "Indicadores Clave del Inventario"
+    timeout: 10000
