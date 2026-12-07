@@ -30,8 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files (never commit real secrets; keep templates tracked)
+.env*
+!.env.example
+!.env.test.example
 
 # typescript
 *.tsbuildinfo
@@ -40,10 +42,21 @@ yarn-error.*
 /ios
 /android
 
-# testing artifacts & local test secrets
+# testing artifacts & caches
 coverage/
 playwright-report/
 test-results/
-.env.test
-tests/
-.env
+blob-report/
+playwright/.cache/
+
+# Vercel CLI
+.vercel/
+
+# Supabase CLI local temp
+supabase/.temp/
+
+# local mobile builds
+build/
+*.apk
+*.ipa
+*.aab
