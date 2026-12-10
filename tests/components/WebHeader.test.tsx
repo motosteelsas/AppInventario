@@ -43,6 +43,7 @@ describe("WebHeader (Navegación fija y visibilidad RBAC)", () => {
     expect(getByText("Productos")).toBeTruthy();
     expect(getByText("Movimientos")).toBeTruthy();
     expect(getByText("Stock")).toBeTruthy();
+    expect(getByText("Devoluciones")).toBeTruthy();
     expect(getByText("Reportes")).toBeTruthy();
     expect(getByText("Personal")).toBeTruthy();
     expect(getByText("Ana Admin")).toBeTruthy();
@@ -69,6 +70,7 @@ describe("WebHeader (Navegación fija y visibilidad RBAC)", () => {
     expect(getByText("Productos")).toBeTruthy();
     expect(getByText("Movimientos")).toBeTruthy();
     expect(getByText("Stock")).toBeTruthy();
+    expect(getByText("Devoluciones")).toBeTruthy();
     expect(getByText("Bodega")).toBeTruthy();
     expect(queryByText("Reportes")).toBeNull();
     expect(queryByText("Personal")).toBeNull();

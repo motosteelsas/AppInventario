@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   ShieldCheck,
   UserCheck,
+  RotateCcw,
 } from "lucide-react-native";
 
 export function WebHeader() {
@@ -155,6 +156,28 @@ export function WebHeader() {
               }`}
             >
               Stock
+            </Text>
+          </TouchableOpacity>
+
+          {/* Devoluciones */}
+          <TouchableOpacity
+            onPress={() => router.push("/returns" as any)}
+            className={`flex-row items-center px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
+              isActive("returns")
+                ? "bg-neutral-800 border border-brand-gold/30"
+                : "hover:bg-neutral-900"
+            }`}
+          >
+            <RotateCcw
+              size={16}
+              color={isActive("returns") ? "#EAD32D" : "#9CA3AF"}
+            />
+            <Text
+              className={`text-xs font-bold ml-2 ${
+                isActive("returns") ? "text-brand-gold" : "text-neutral-300"
+              }`}
+            >
+              Devoluciones
             </Text>
           </TouchableOpacity>
 

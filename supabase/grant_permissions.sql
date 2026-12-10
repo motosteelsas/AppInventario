@@ -13,3 +13,5 @@ GRANT SELECT ON public.inventory TO authenticated;
 GRANT SELECT ON public.inventory_movements TO authenticated;
 GRANT SELECT ON public.inventory_movement_items TO authenticated;
 GRANT SELECT ON public.audit_logs TO authenticated;
+GRANT SELECT ON public.returns TO authenticated;
+GRANT SELECT ON public.return_items TO authenticated;

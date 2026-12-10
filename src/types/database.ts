@@ -4,6 +4,22 @@ export type MovementType = "receipt" | "issue" | "adjustment_in" | "adjustment_o
 
 export type MovementStatus = "completed" | "cancelled";
 
+export type ReturnOwner = "MotoSteel" | "Jhon";
+
+export type ReturnPlatform =
+  | "Mercado Libre"
+  | "Dropi / Contraentrega"
+  | "Tienda Web / Shopify"
+  | "WhatsApp / Venta Directa";
+
+export type ReturnStatus =
+  | "pending"
+  | "restocked"
+  | "delivered_to_owner"
+  | "damaged";
+
+export type ReturnCondition = "good" | "damaged" | "incomplete";
+
 export interface Database {
   public: {
     Tables: {
@@ -213,6 +229,70 @@ export interface Database {
           created_at?: string;
         };
       };
+      returns: {
+        Row: {
+          id: string;
+          return_number: number;
+          owner: ReturnOwner;
+          platform: ReturnPlatform;
+          status: ReturnStatus;
+          condition: ReturnCondition;
+          restocked: boolean;
+          movement_id: string | null;
+          warehouse_id: string;
+          user_id: string;
+          reason: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          return_number?: number;
+          owner: ReturnOwner;
+          platform: ReturnPlatform;
+          status?: ReturnStatus;
+          condition?: ReturnCondition;
+          restocked?: boolean;
+          movement_id?: string | null;
+          warehouse_id: string;
+          user_id: string;
+          reason?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          owner?: ReturnOwner;
+          platform?: ReturnPlatform;
+          status?: ReturnStatus;
+          condition?: ReturnCondition;
+          restocked?: boolean;
+          movement_id?: string | null;
+          reason?: string | null;
+          notes?: string | null;
+          updated_at?: string;
+        };
+      };
+      return_items: {
+        Row: {
+          id: string;
+          return_id: string;
+          product_id: string;
+          quantity: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          return_id: string;
+          product_id: string;
+          quantity: number;
+          created_at?: string;
+        };
+        Update: {
+          quantity?: number;
+        };
+      };
     };
     Functions: {
       create_product: {
@@ -324,6 +404,35 @@ export interface Database {
       deactivate_user: {
         Args: {
           p_user_id: string;
+        };
+        Returns: boolean;
+      };
+      create_return: {
+        Args: {
+          p_owner: ReturnOwner;
+          p_platform: ReturnPlatform;
+          p_warehouse_id: string;
+          p_condition?: ReturnCondition;
+          p_restock?: boolean;
+          p_reason?: string | null;
+          p_notes?: string | null;
+          p_items?: Array<{
+            product_id: string;
+            quantity: number;
+          }>;
+        };
+        Returns: {
+          return_id: string;
+          return_number: number;
+          status: ReturnStatus;
+          movement_id: string | null;
+        };
+      };
+      update_return_status: {
+        Args: {
+          p_return_id: string;
+          p_new_status: ReturnStatus;
+          p_notes?: string | null;
         };
         Returns: boolean;
       };

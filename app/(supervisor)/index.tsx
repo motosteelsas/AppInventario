@@ -14,6 +14,7 @@ import {
   ChevronRight,
   TrendingUp,
   TrendingDown,
+  RotateCcw,
 } from "lucide-react-native";
 import { router, useFocusEffect } from "expo-router";
 
@@ -219,6 +220,25 @@ export default function SupervisorDashboardScreen() {
             <View className="flex-row items-center mt-5">
               <Text className="text-xs font-bold text-brand-black mr-1">Administrar personal</Text>
               <ChevronRight size={16} color="#121212" />
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => router.push("/returns" as any)}
+            className="flex-col justify-between p-6 bg-white rounded-2xl border border-brand-border shadow-sm hover:border-brand-black hover:shadow-md transition-all cursor-pointer"
+          >
+            <View>
+              <View className="w-12 h-12 rounded-xl bg-amber-50 items-center justify-center mb-4">
+                <RotateCcw size={24} color="#A16207" />
+              </View>
+              <Text className="text-brand-black font-bold text-lg mb-1">Control de Devoluciones</Text>
+              <Text className="text-brand-gray text-xs leading-relaxed">
+                Supervisión de devoluciones por plataforma y propietario (MotoSteel / Jhon).
+              </Text>
+            </View>
+            <View className="flex-row items-center mt-5">
+              <Text className="text-xs font-bold text-yellow-700 mr-1">Consultar devoluciones</Text>
+              <ChevronRight size={16} color="#A16207" />
             </View>
           </TouchableOpacity>
         </View>
