@@ -53,7 +53,7 @@ jobs:
           deno-version: "2.7.11"
 
       - name: Run Deno Tests
-        run: deno test --no-lock --allow-env supabase/functions/create-user/index.test.ts
+        run: deno test --config supabase/functions/deno.json --allow-env supabase/functions/create-user/index.test.ts
 
   database-pgtap-and-rls:
     name: PostgreSQL pgTAP + RLS/RBAC + Concurrency
@@ -66,6 +66,8 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: latest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Start Local Supabase Stack
         run: supabase start
