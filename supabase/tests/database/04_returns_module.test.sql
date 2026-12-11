@@ -2,7 +2,7 @@
 -- pgTAP Suite 04: Módulo de Devoluciones (Plataforma, MotoSteel | Jhon, RLS, Stock)
 -- ==============================================================================
 BEGIN;
-SELECT plan(12);
+SELECT plan(13);
 
 -- Usuarios de prueba (admin, warehouse, supervisor)
 INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, aud, role)
@@ -37,8 +37,10 @@ SELECT throws_ok(
 );
 
 -- 2. Supervisor NO puede registrar devoluciones
+RESET ROLE;
 SELECT set_config('request.jwt.claims', '{"sub":"70000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
 SELECT set_config('request.jwt.claim.sub', '70000000-0000-0000-0000-000000000003', true);
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 SET LOCAL ROLE authenticated;
 
 SELECT throws_ok(
@@ -106,7 +108,13 @@ SELECT throws_ok(
   'RLS impide INSERT directo sobre public.returns'
 );
 
--- 9. Auditoría registrada para CREATE_RETURN
+-- 9. Auditoría registrada para CREATE_RETURN (consultada como Admin)
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '{"sub":"70000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+SELECT set_config('request.jwt.claim.sub', '70000000-0000-0000-0000-000000000001', true);
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SET LOCAL ROLE authenticated;
+
 SELECT ok(
   EXISTS (SELECT 1 FROM public.audit_logs WHERE action = 'CREATE_RETURN' AND entity_type = 'returns'),
   'CREATE_RETURN queda registrado en audit_logs'

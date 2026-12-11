@@ -29,7 +29,7 @@ jobs:
           echo "$HOME/.maestro/bin" >> $GITHUB_PATH
 
       - name: Validate Maestro YAML Flows
-        run: maestro validate .maestro/
+        run: maestro check-syntax .maestro/
 
   maestro-android:
     name: Maestro E2E on Android Emulator
@@ -70,5 +70,5 @@ jobs:
                 -e MAESTRO_ADMIN_PASSWORD="${{ secrets.STAGING_TEST_ADMIN_PASSWORD }}"
             else
               echo "Skipping emulator execution: compile staging APK first via EAS Build."
-              maestro validate .maestro/
+              maestro check-syntax .maestro/
             fi

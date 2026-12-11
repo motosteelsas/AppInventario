@@ -31,7 +31,7 @@ jobs:
         run: npm run typecheck
 
       - name: Run Jest Unit & Component Tests with Coverage
-        run: npm run test:coverage
+        run: npm run test:coverage -- --runInBand
 
       - name: Upload Coverage Report
         if: always()
@@ -51,9 +51,10 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+          cache: true
 
       - name: Run Deno Tests
-        run: deno test --allow-env supabase/functions/create-user/index.test.ts
+        run: deno test --no-lock --allow-env supabase/functions/create-user/index.test.ts
 
   database-pgtap-and-rls:
     name: PostgreSQL pgTAP + RLS/RBAC + Concurrency

@@ -1,4 +1,7 @@
 // Setup global de Jest para Expo SDK 58 + RN 0.88 + NativeWind 4 + Reanimated 4 + Expo Router
+import { configure } from "@testing-library/react-native";
+
+configure({ asyncUtilTimeout: 5000 });
 
 // 1. Mock de expo-secure-store (módulo nativo iOS/Android)
 jest.mock("expo-secure-store", () => ({

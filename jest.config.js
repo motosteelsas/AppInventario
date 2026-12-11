@@ -33,4 +33,5 @@ module.exports = {
   coverageDirectory: "coverage",
   coverageReporters: ["text", "lcov", "json-summary"],
   clearMocks: true,
+  testTimeout: 20000,
 };

@@ -412,6 +412,8 @@ $$;
 
 -- 8. TABLE & RPC GRANTS PARA ROLES DE SUPABASE
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+REVOKE ALL ON public.returns FROM anon;
+REVOKE ALL ON public.return_items FROM anon;
 GRANT SELECT ON public.returns TO authenticated;
 GRANT SELECT ON public.return_items TO authenticated;
 GRANT ALL ON public.returns TO service_role;
