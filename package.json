@@ -49,7 +49,7 @@
     "test:components": "jest tests/components",
     "test:integration": "jest tests/integration",
     "test:coverage": "jest --coverage",
-    "test:edge": "deno test --allow-env supabase/functions/create-user/index.test.ts",
+    "test:edge": "deno test --config supabase/functions/deno.json --allow-env supabase/functions/create-user/index.test.ts",
     "test:db": "supabase test db",
     "test:e2e:web": "playwright test",
     "test:e2e:mobile": "maestro test .maestro/"

@@ -108,6 +108,8 @@ describe("Integración Etapa 4 y 5: Verificación de Seguridad, RLS y Contratos 
       expect(content).not.toMatch(/\.from\(["']inventory["']\)\.(insert|update|delete|upsert)/);
       expect(content).not.toMatch(/\.from\(["']inventory_movements["']\)\.(insert|update|delete|upsert)/);
       expect(content).not.toMatch(/\.from\(["']audit_logs["']\)\.(insert|update|delete|upsert)/);
+      expect(content).not.toMatch(/\.from\(["']returns["']\)\.(insert|update|delete|upsert)/);
+      expect(content).not.toMatch(/\.from\(["']return_items["']\)\.(insert|update|delete|upsert)/);
     }
   });
 
