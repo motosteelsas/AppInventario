@@ -50,8 +50,7 @@ jobs:
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
-          cache: true
+          deno-version: "2.7.11"
 
       - name: Run Deno Tests
         run: deno test --no-lock --allow-env supabase/functions/create-user/index.test.ts

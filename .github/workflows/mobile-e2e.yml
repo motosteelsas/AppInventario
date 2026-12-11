@@ -23,13 +23,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Maestro CLI
-        run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> $GITHUB_PATH
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
 
-      - name: Validate Maestro YAML Flows
-        run: maestro check-syntax .maestro/
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate Maestro YAML Syntax
+        run: |
+          ruby -e 'require "yaml"; Dir[".maestro/*.yaml"].each { |f| YAML.load_stream(File.read(f)); puts "OK -> #{f}" }'
+
+      - name: Run Maestro Flow Contract Tests
+        run: npx jest tests/integration/MaestroFlowsContract.test.ts
 
   maestro-android:
     name: Maestro E2E on Android Emulator
@@ -70,5 +78,5 @@ jobs:
                 -e MAESTRO_ADMIN_PASSWORD="${{ secrets.STAGING_TEST_ADMIN_PASSWORD }}"
             else
               echo "Skipping emulator execution: compile staging APK first via EAS Build."
-              maestro check-syntax .maestro/
+              ruby -e 'require "yaml"; Dir[".maestro/*.yaml"].each { |f| YAML.load_stream(File.read(f)); puts "OK -> #{f}" }'
             fi
