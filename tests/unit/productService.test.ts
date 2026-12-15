@@ -57,7 +57,9 @@ describe("productService", () => {
       60000,
       32000,
       5,
-      "  Negro  "
+      "  Negro  ",
+      "  Yamaha  ",
+      "  FZ 2.0  "
     );
 
     expect(supabase.rpc).toHaveBeenCalledWith("create_product", {
@@ -67,6 +69,8 @@ describe("productService", () => {
       p_initial_cost: 32000,
       p_initial_quantity: 5,
       p_variant: "Negro",
+      p_brand: "Yamaha",
+      p_motorcycle_reference: "FZ 2.0",
     });
     expect(res).toEqual(created);
   });
@@ -77,10 +81,15 @@ describe("productService", () => {
       error: null,
     });
 
-    const res = await productService.createProductWithVariants("  Bomba delantera 3D ", [
-      { variant: " Negro-Cromado ", initial_cost: 45000, sale_price: 75000, initial_quantity: 4 },
-      { variant: "Negro-Azul", initial_cost: 45000, sale_price: 75000, initial_quantity: 6 },
-    ]);
+    const res = await productService.createProductWithVariants(
+      "  Bomba delantera 3D ",
+      [
+        { variant: " Negro-Cromado ", initial_cost: 45000, sale_price: 75000, initial_quantity: 4 },
+        { variant: "Negro-Azul", initial_cost: 45000, sale_price: 75000, initial_quantity: 6 },
+      ],
+      "  Bajaj  ",
+      "  Pulsar NS 200  "
+    );
 
     expect(supabase.rpc).toHaveBeenCalledWith("create_product_with_variants", {
       p_name: "Bomba delantera 3D",
@@ -88,14 +97,24 @@ describe("productService", () => {
         { variant: "Negro-Cromado", initial_cost: 45000, sale_price: 75000, initial_quantity: 4 },
         { variant: "Negro-Azul", initial_cost: 45000, sale_price: 75000, initial_quantity: 6 },
       ],
+      p_brand: "Bajaj",
+      p_motorcycle_reference: "Pulsar NS 200",
     });
     expect(res).toHaveLength(2);
   });
 
-  it("actualiza producto con nombre, variación y precio de venta vía update_product", async () => {
+  it("actualiza producto con nombre, variación, marca, referencia y precio de venta vía update_product", async () => {
     (supabase.rpc as jest.Mock).mockResolvedValueOnce({ data: { id: "p-1" }, error: null });
 
-    await productService.updateProduct("p-1", " Bomba 3D ", undefined, 80000, " Cromada ");
+    await productService.updateProduct(
+      "p-1",
+      " Bomba 3D ",
+      undefined,
+      80000,
+      " Cromada ",
+      " Honda ",
+      " CB 190R "
+    );
 
     expect(supabase.rpc).toHaveBeenCalledWith("update_product", {
       p_id: "p-1",
@@ -103,6 +122,8 @@ describe("productService", () => {
       p_description: null,
       p_sale_price: 80000,
       p_variant: "Cromada",
+      p_brand: "Honda",
+      p_motorcycle_reference: "CB 190R",
     });
   });
 
@@ -137,5 +158,46 @@ describe("productService", () => {
     expect(selectMock).toHaveBeenCalledWith("*");
     expect(eqMock).toHaveBeenCalledWith("id", "p-1");
     expect(res).toEqual(mockProd);
+  });
+
+  it("envía p_limit y p_offset cuando getProductsWithInventory se invoca paginado", async () => {
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({ data: [], error: null });
+
+    await productService.getProductsWithInventory("Bomba", {
+      warehouseId: "wh-2",
+      limit: 30,
+      offset: 60,
+    });
+
+    expect(supabase.rpc).toHaveBeenCalledWith("get_inventory", {
+      p_warehouse_id: "wh-2",
+      p_search: "Bomba",
+      p_limit: 30,
+      p_offset: 60,
+    });
+  });
+
+  it("envía filtros de marca, referencia de moto, tipo de variante y orden a get_inventory", async () => {
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({ data: [], error: null });
+
+    await productService.getProductsWithInventory("", {
+      limit: 30,
+      offset: 0,
+      brand: "Yamaha",
+      motorcycleReference: "FZ 2.0",
+      variantMode: "variant",
+      sortBy: "sale_price_desc",
+    });
+
+    expect(supabase.rpc).toHaveBeenCalledWith("get_inventory", {
+      p_warehouse_id: null,
+      p_search: null,
+      p_limit: 30,
+      p_offset: 0,
+      p_brand: "Yamaha",
+      p_motorcycle_reference: "FZ 2.0",
+      p_variant_mode: "variant",
+      p_sort_by: "sale_price_desc",
+    });
   });
 });

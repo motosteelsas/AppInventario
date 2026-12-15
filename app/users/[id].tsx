@@ -5,12 +5,13 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { userService, UserItem } from "@/features/users/services/userService";
 import { UserRole } from "@/types/database";
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { useFeedback } from "@/context/FeedbackContext";
 import {
   ArrowLeft,
   User,
@@ -26,10 +27,14 @@ import { formatColombiaDate } from "@/utils/dateFormat";
 export default function UserDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role: currentRole, user: currentUser } = useAuth();
+  const { showToast } = useFeedback();
   const [profileUser, setProfileUser] = useState<UserItem | null>(null);
   const [movements, setMovements] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingRole, setPendingRole] = useState<UserRole | null>(null);
+  const [confirmDeactivateOpen, setConfirmDeactivateOpen] = useState(false);
 
   // Reglas de seguridad:
   // - Ningún usuario puede modificarse el rol a sí mismo
@@ -46,6 +51,7 @@ export default function UserDetailScreen() {
     if (!id) return;
     try {
       setIsLoading(true);
+      setErrorMessage(null);
       const [u, movs] = await Promise.all([
         userService.getUserById(id),
         userService.getUserMovements(id),
@@ -53,7 +59,7 @@ export default function UserDetailScreen() {
       setProfileUser(u);
       setMovements(movs);
     } catch (err: any) {
-      Alert.alert("Error", err?.message || "Error al cargar información del usuario.");
+      setErrorMessage(err?.message || "Error al cargar información del usuario.");
     } finally {
       setIsLoading(false);
     }
@@ -64,54 +70,49 @@ export default function UserDetailScreen() {
   }, [id]);
 
   const handleRoleChange = (newRole: UserRole) => {
-    Alert.alert(
-      "Confirmar Cambio de Rol",
-      `¿Desea asignar el rol "${newRole.toUpperCase()}" a ${profileUser?.full_name}? Esta acción quedará registrada en auditoría.`,
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Confirmar",
-          onPress: async () => {
-            try {
-              setIsUpdating(true);
-              await userService.updateUserRole(id, newRole);
-              Alert.alert("Éxito", "Rol actualizado correctamente.");
-              loadData();
-            } catch (err: any) {
-              Alert.alert("Error", err?.message || "No se pudo actualizar el rol.");
-            } finally {
-              setIsUpdating(false);
-            }
-          },
-        },
-      ]
-    );
+    setPendingRole(newRole);
+  };
+
+  const confirmRoleChange = async () => {
+    if (!pendingRole || !id) return;
+    try {
+      setIsUpdating(true);
+      setErrorMessage(null);
+      await userService.updateUserRole(id, pendingRole);
+      showToast("Rol actualizado correctamente.", "success");
+      setPendingRole(null);
+      loadData();
+    } catch (err: any) {
+      const msg = err?.message || "No se pudo actualizar el rol.";
+      setErrorMessage(msg);
+      showToast(msg, "error");
+      setPendingRole(null);
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   const handleDeactivate = () => {
-    Alert.alert(
-      "Confirmar Desactivación de Cuenta",
-      `¿Está seguro de que desea desactivar la cuenta de ${profileUser?.full_name}? El usuario perderá acceso inmediato pero se conservará su historial y movimientos.`,
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Desactivar",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              setIsUpdating(true);
-              await userService.deactivateUser(id);
-              Alert.alert("Cuenta Desactivada", "El usuario ha sido desactivado.");
-              loadData();
-            } catch (err: any) {
-              Alert.alert("Error", err?.message || "No se pudo desactivar el usuario.");
-            } finally {
-              setIsUpdating(false);
-            }
-          },
-        },
-      ]
-    );
+    setConfirmDeactivateOpen(true);
+  };
+
+  const confirmDeactivate = async () => {
+    if (!id) return;
+    try {
+      setIsUpdating(true);
+      setErrorMessage(null);
+      await userService.deactivateUser(id);
+      showToast("El usuario ha sido desactivado.", "success");
+      setConfirmDeactivateOpen(false);
+      loadData();
+    } catch (err: any) {
+      const msg = err?.message || "No se pudo desactivar el usuario.";
+      setErrorMessage(msg);
+      showToast(msg, "error");
+      setConfirmDeactivateOpen(false);
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   if (isLoading) {
@@ -141,6 +142,12 @@ export default function UserDetailScreen() {
         <ArrowLeft size={20} color="#121212" />
         <Text className="text-brand-black font-semibold text-sm ml-2">Volver a Usuarios</Text>
       </TouchableOpacity>
+
+      {errorMessage ? (
+        <View className="bg-red-50 border border-red-200 p-3 rounded-xl mb-4">
+          <Text className="text-red-700 text-xs font-medium">{errorMessage}</Text>
+        </View>
+      ) : null}
 
       {/* Tarjeta de Información */}
       <View className="bg-white p-5 rounded-2xl border border-brand-border shadow-sm mb-4">
@@ -276,6 +283,27 @@ export default function UserDetailScreen() {
         )}
       </View>
       </View>
+
+      <ConfirmModal
+        visible={pendingRole !== null}
+        title="Confirmar Cambio de Rol"
+        message={`¿Desea asignar el rol "${pendingRole?.toUpperCase()}" a ${profileUser.full_name}? Esta acción quedará registrada en auditoría.`}
+        confirmLabel="Confirmar"
+        isLoading={isUpdating}
+        onConfirm={confirmRoleChange}
+        onCancel={() => setPendingRole(null)}
+      />
+
+      <ConfirmModal
+        visible={confirmDeactivateOpen}
+        title="Confirmar Desactivación de Cuenta"
+        message={`¿Está seguro de que desea desactivar la cuenta de ${profileUser.full_name}? El usuario perderá acceso inmediato pero se conservará su historial y movimientos.`}
+        confirmLabel="Desactivar"
+        destructive
+        isLoading={isUpdating}
+        onConfirm={confirmDeactivate}
+        onCancel={() => setConfirmDeactivateOpen(false)}
+      />
     </ScrollView>
   );
 }

@@ -11,7 +11,10 @@ jest.mock("@/features/products/services/productService", () => ({
 jest.mock("@/features/inventory/services/inventoryService", () => ({
   inventoryService: {
     getDefaultWarehouse: jest.fn(),
+    getActiveWarehouses: jest.fn(),
     createInventoryMovement: jest.fn(),
+    transferInventory: jest.fn(),
+    createWarehouse: jest.fn(),
   },
 }));
 
@@ -88,5 +91,60 @@ describe("NewMovementScreen (Registro de entradas, salidas, ajustes y RBAC)", ()
       ).toBeTruthy();
     });
     expect(inventoryService.createInventoryMovement).not.toHaveBeenCalled();
+  });
+
+  it("permite ejecutar traslado multi-bodega entre bodega origen y destino válidas", async () => {
+    (useAuth as jest.Mock).mockReturnValue({ role: "admin" });
+    (useLocalSearchParams as jest.Mock).mockReturnValue({ type: "transfer" });
+    (inventoryService.getActiveWarehouses as jest.Mock).mockResolvedValue([
+      { id: "wh-1", name: "Bodega Principal", description: null, is_active: true },
+      { id: "wh-2", name: "Bodega Norte", description: "Sede 2", is_active: true },
+    ]);
+    (productService.getProductsWithInventory as jest.Mock).mockResolvedValue([
+      {
+        product_id: "prod-1",
+        product_name: "Bomba delantera 3D",
+        product_variant: "Negro-Cromado",
+        warehouse_id: "wh-1",
+        warehouse_name: "Bodega Principal",
+        quantity: 8,
+        average_cost: 45000,
+        sale_price: 80000,
+      },
+    ]);
+    (inventoryService.transferInventory as jest.Mock).mockResolvedValueOnce({
+      out_movement_id: "mov-out",
+      out_movement_number: 30,
+      in_movement_id: "mov-in",
+      in_movement_number: 31,
+      is_duplicate: false,
+    });
+
+    const { getByText, getByPlaceholderText } = await render(<NewMovementScreen />);
+
+    await waitFor(() => {
+      expect(getByText("Traslado entre Bodegas")).toBeTruthy();
+      expect(getByText("Bodega Origen *")).toBeTruthy();
+      expect(getByText("Bodega Destino *")).toBeTruthy();
+    });
+
+    await fireEvent.press(getByText("Agregar Producto"));
+    await waitFor(() => {
+      expect(getByText("Bomba delantera 3D")).toBeTruthy();
+    });
+    await fireEvent.press(getByText("Bomba delantera 3D"));
+
+    await fireEvent.changeText(getByPlaceholderText("0.00"), "3");
+    await fireEvent.press(getByText("Confirmar y Ejecutar Traslado"));
+
+    await waitFor(() => {
+      expect(inventoryService.transferInventory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from_warehouse_id: "wh-1",
+          to_warehouse_id: "wh-2",
+          items: [{ product_id: "prod-1", quantity: 3 }],
+        })
+      );
+    });
   });
 });

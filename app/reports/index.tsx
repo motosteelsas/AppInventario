@@ -5,11 +5,11 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import { reportService, InventorySummaryKPIs } from "@/features/reports/services/reportService";
 import { productService, ProductInventoryItem } from "@/features/products/services/productService";
 import { inventoryService } from "@/features/inventory/services/inventoryService";
+import { useFeedback } from "@/context/FeedbackContext";
 import {
   FileText,
   Download,
@@ -24,15 +24,18 @@ import {
 } from "lucide-react-native";
 
 export default function ReportsScreen() {
+  const { showToast } = useFeedback();
   const [kpis, setKpis] = useState<InventorySummaryKPIs | null>(null);
   const [products, setProducts] = useState<ProductInventoryItem[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadData = async () => {
     try {
       setIsLoading(true);
+      setErrorMessage(null);
       const [summary, prods, movs] = await Promise.all([
         reportService.getInventorySummary(),
         productService.getProductsWithInventory(),
@@ -43,7 +46,7 @@ export default function ReportsScreen() {
       setMovements(movs);
     } catch (err: any) {
       console.error(err);
-      Alert.alert("Error", err?.message || "Error al cargar datos para reportes.");
+      setErrorMessage(err?.message || "Error al cargar datos para reportes.");
     } finally {
       setIsLoading(false);
     }
@@ -77,9 +80,13 @@ export default function ReportsScreen() {
     if (!kpis) return;
     try {
       setIsExporting(true);
+      setErrorMessage(null);
       await reportService.exportInventoryReportPDF(products, kpis);
+      showToast("Reporte PDF de existencias generado.", "success");
     } catch (err: any) {
-      Alert.alert("Error de Exportación", err?.message || "No se pudo generar el PDF.");
+      const msg = err?.message || "No se pudo generar el PDF.";
+      setErrorMessage(msg);
+      showToast(msg, "error");
     } finally {
       setIsExporting(false);
     }
@@ -88,9 +95,13 @@ export default function ReportsScreen() {
   const handleExportMovements = async () => {
     try {
       setIsExporting(true);
+      setErrorMessage(null);
       await reportService.exportMovementsReportPDF(movements);
+      showToast("Reporte PDF de movimientos generado.", "success");
     } catch (err: any) {
-      Alert.alert("Error de Exportación", err?.message || "No se pudo generar el PDF.");
+      const msg = err?.message || "No se pudo generar el PDF.";
+      setErrorMessage(msg);
+      showToast(msg, "error");
     } finally {
       setIsExporting(false);
     }
@@ -117,6 +128,12 @@ export default function ReportsScreen() {
           Genere y exporte informes oficiales en formato PDF con la identidad de Moto Steel.
         </Text>
       </View>
+
+      {errorMessage ? (
+        <View className="bg-red-50 border border-red-200 p-3.5 rounded-xl mb-4">
+          <Text className="text-red-700 text-xs font-medium">{errorMessage}</Text>
+        </View>
+      ) : null}
 
       {/* Tarjeta de Resumen Actual */}
       <View className="bg-white p-5 rounded-2xl border border-brand-border shadow-sm mb-4">

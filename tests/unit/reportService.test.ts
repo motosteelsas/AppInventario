@@ -125,4 +125,24 @@ describe("reportService", () => {
     expect(html).not.toContain(">receipt<");
     expect(html).not.toContain(">issue<");
   });
+
+  it("maneja respuesta sin uri en entorno Web (printToFileAsync retorna undefined) sin lanzar TypeError", async () => {
+    (Print.printToFileAsync as jest.Mock).mockResolvedValueOnce(undefined);
+
+    await expect(
+      reportService.exportInventoryReportPDF([], {
+        total_products: 0,
+        total_units: 0,
+        total_value: 0,
+        recent_receipts_count: 0,
+        recent_issues_count: 0,
+      })
+    ).resolves.toBeUndefined();
+
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+
+    (Print.printToFileAsync as jest.Mock).mockResolvedValueOnce(undefined);
+    await expect(reportService.exportMovementsReportPDF([])).resolves.toBeUndefined();
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
 });

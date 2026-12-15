@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -9,7 +9,19 @@ import {
   RefreshControl,
 } from "react-native";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { productService, ProductInventoryItem } from "@/features/products/services/productService";
+import {
+  InventorySortOption,
+  InventoryVariantFilter,
+  productService,
+  ProductInventoryItem,
+} from "@/features/products/services/productService";
+import { ListPaginationFooter } from "@/components/ListPaginationFooter";
+import {
+  applyInventoryFiltersAndSort,
+  extractWarehouseOptions,
+  InventoryFiltersPanel,
+  WarehouseFilterOption,
+} from "@/components/InventoryFiltersPanel";
 import { router, useFocusEffect } from "expo-router";
 import {
   Boxes,
@@ -17,35 +29,124 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ArrowLeftRight,
+  ArrowRightLeft,
   History,
   X,
 } from "lucide-react-native";
+
+const INVENTORY_PAGE_SIZE = 30;
 
 export default function InventoryOverviewScreen() {
   const { role } = useAuth();
   const [items, setItems] = useState<ProductInventoryItem[]>([]);
   const [search, setSearch] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
+  const [motoRefFilter, setMotoRefFilter] = useState("");
+  const [variantMode, setVariantMode] = useState<InventoryVariantFilter>("all");
+  const [sortBy, setSortBy] = useState<InventorySortOption>("name_asc");
+  const [warehouseFilter, setWarehouseFilter] = useState<string>("all");
+  const [warehouseOptions, setWarehouseOptions] = useState<WarehouseFilterOption[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
 
   const canRegister = role === "admin" || role === "warehouse";
 
-  const fetchInventory = async (query = search) => {
+  const fetchInventory = async (
+    query = search,
+    append = false,
+    offsetOverride = 0,
+    brand = brandFilter,
+    motoRef = motoRefFilter,
+    mode = variantMode,
+    sort = sortBy,
+    whId = warehouseFilter
+  ) => {
     try {
-      const data = await productService.getProductsWithInventory(query);
-      setItems(data);
+      const requestOffset = append ? offsetOverride : 0;
+      const hasCustomFilters =
+        brand.trim() !== "" ||
+        motoRef.trim() !== "" ||
+        mode !== "all" ||
+        sort !== "name_asc" ||
+        whId !== "all";
+
+      const data = await productService.getProductsWithInventory(
+        query,
+        hasCustomFilters
+          ? {
+              warehouseId: whId !== "all" ? whId : null,
+              limit: INVENTORY_PAGE_SIZE,
+              offset: requestOffset,
+              brand: brand.trim() || null,
+              motorcycleReference: motoRef.trim() || null,
+              variantMode: mode,
+              sortBy: sort,
+            }
+          : {
+              limit: INVENTORY_PAGE_SIZE,
+              offset: requestOffset,
+            }
+      );
+      setWarehouseOptions((prev) => extractWarehouseOptions(data, prev));
+      if (append) {
+        setItems((prev) => {
+          const seen = new Set(prev.map((i) => `${i.product_id}-${i.warehouse_id}`));
+          return [
+            ...prev,
+            ...data.filter((i) => !seen.has(`${i.product_id}-${i.warehouse_id}`)),
+          ];
+        });
+      } else {
+        setItems(data);
+      }
+      setNextOffset(requestOffset + data.length);
+      setHasMore(data.length === INVENTORY_PAGE_SIZE);
     } catch (err) {
       console.error(err);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
+      setIsLoadingMore(false);
     }
+  };
+
+  const handleLoadMore = () => {
+    if (isLoadingMore || !hasMore) return;
+    setIsLoadingMore(true);
+    fetchInventory(search, true, nextOffset);
+  };
+
+  const handleResetFilters = () => {
+    setBrandFilter("");
+    setMotoRefFilter("");
+    setVariantMode("all");
+    setSortBy("name_asc");
+    setWarehouseFilter("all");
+    fetchInventory(search, false, 0, "", "", "all", "name_asc", "all");
   };
 
   useFocusEffect(
     useCallback(() => {
       fetchInventory();
     }, [])
+  );
+
+  // Respaldo local de filtrado y ordenamiento coherente con la consulta en servidor
+  const displayedItems = useMemo(
+    () =>
+      applyInventoryFiltersAndSort(items, {
+        brandFilter,
+        motoRefFilter,
+        variantMode,
+        sortBy,
+        warehouseFilter,
+      }),
+    [items, brandFilter, motoRefFilter, variantMode, sortBy, warehouseFilter]
   );
 
   const formatCurrency = (val: number) => {
@@ -73,32 +174,57 @@ export default function InventoryOverviewScreen() {
               </Text>
             </View>
           ) : null}
+          {item.product_brand ? (
+            <View className="px-2 py-0.5 rounded-md bg-gray-100">
+              <Text className="text-brand-black font-semibold text-[10px]">
+                {item.product_brand}
+              </Text>
+            </View>
+          ) : null}
+          {item.motorcycle_reference ? (
+            <View className="px-2 py-0.5 rounded-md bg-amber-50">
+              <Text className="text-amber-900 font-semibold text-[10px]">
+                {item.motorcycle_reference}
+              </Text>
+            </View>
+          ) : null}
         </View>
         <Text className="text-sm font-black text-brand-black">
           {Number(item.quantity).toFixed(0)} und
         </Text>
       </View>
 
-      <View className="flex-row items-center justify-between pt-2 border-t border-gray-100 mt-2">
+      <View className="flex-row items-center justify-between pt-2 border-t border-gray-100 mt-2 flex-wrap gap-2">
         <Text className="text-brand-gray text-xs">
           Costo Prom: <Text className="font-semibold text-brand-black">{formatCurrency(Number(item.average_cost))}</Text>
+        </Text>
+        <Text className="text-brand-gray text-xs">
+          Venta: <Text className="font-semibold text-amber-800">{formatCurrency(Number(item.sale_price || 0))}</Text>
         </Text>
         <Text className="text-brand-gray text-xs">
           Valor Total: <Text className="font-bold text-brand-black">{formatCurrency(Number(item.total_value))}</Text>
         </Text>
       </View>
+      {item.warehouse_name ? (
+        <View className="flex-row items-center mt-2">
+          <View className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200">
+            <Text className="text-[11px] font-bold text-blue-800">
+              Bodega: {item.warehouse_name}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </TouchableOpacity>
   );
 
-  return (
-    <View className="flex-1 bg-brand-surface">
-      <View className="flex-1 w-full max-w-7xl mx-auto p-4 md:p-8">
+  const listHeader = (
+    <View className="pt-4 md:pt-8">
       {/* Botones de Acción Rápida si es Admin o Bodega */}
       {canRegister && (
-        <View className="flex-row gap-2 mb-4">
+        <View className="flex-row flex-wrap gap-2 mb-4">
           <TouchableOpacity
             onPress={() => router.push("/inventory/movement-new?type=receipt")}
-            className="flex-1 bg-emerald-700 py-3 rounded-xl flex-row items-center justify-center shadow-sm"
+            className="flex-1 min-w-[75px] bg-emerald-700 py-3 rounded-xl flex-row items-center justify-center shadow-sm"
           >
             <ArrowDownLeft size={16} color="#FFFFFF" />
             <Text className="text-white font-bold text-xs ml-1.5">Entrada</Text>
@@ -106,7 +232,7 @@ export default function InventoryOverviewScreen() {
 
           <TouchableOpacity
             onPress={() => router.push("/inventory/movement-new?type=issue")}
-            className="flex-1 bg-brand-gold py-3 rounded-xl flex-row items-center justify-center shadow-sm"
+            className="flex-1 min-w-[75px] bg-brand-gold py-3 rounded-xl flex-row items-center justify-center shadow-sm"
           >
             <ArrowUpRight size={16} color="#FFFFFF" />
             <Text className="text-white font-bold text-xs ml-1.5">Salida</Text>
@@ -114,10 +240,18 @@ export default function InventoryOverviewScreen() {
 
           <TouchableOpacity
             onPress={() => router.push("/inventory/movement-new?type=adjustment_in")}
-            className="flex-1 bg-brand-black py-3 rounded-xl flex-row items-center justify-center shadow-sm"
+            className="flex-1 min-w-[75px] bg-brand-black py-3 rounded-xl flex-row items-center justify-center shadow-sm"
           >
             <ArrowLeftRight size={16} color="#FFFFFF" />
             <Text className="text-white font-bold text-xs ml-1.5">Ajuste</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => router.push("/inventory/movement-new?type=transfer")}
+            className="flex-1 min-w-[85px] bg-blue-700 py-3 rounded-xl flex-row items-center justify-center shadow-sm"
+          >
+            <ArrowRightLeft size={16} color="#FFFFFF" />
+            <Text className="text-white font-bold text-xs ml-1.5">Traslado</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -142,6 +276,39 @@ export default function InventoryOverviewScreen() {
         )}
       </View>
 
+      {/* Panel de Filtros y Ordenamiento */}
+      <InventoryFiltersPanel
+        brandFilter={brandFilter}
+        motoRefFilter={motoRefFilter}
+        variantMode={variantMode}
+        sortBy={sortBy}
+        warehouseFilter={warehouseFilter}
+        warehouseOptions={warehouseOptions}
+        isOpen={filtersOpen}
+        onToggleOpen={() => setFiltersOpen((prev) => !prev)}
+        onBrandChange={(txt) => {
+          setBrandFilter(txt);
+          fetchInventory(search, false, 0, txt, motoRefFilter, variantMode, sortBy, warehouseFilter);
+        }}
+        onMotoRefChange={(txt) => {
+          setMotoRefFilter(txt);
+          fetchInventory(search, false, 0, brandFilter, txt, variantMode, sortBy, warehouseFilter);
+        }}
+        onVariantModeChange={(mode) => {
+          setVariantMode(mode);
+          fetchInventory(search, false, 0, brandFilter, motoRefFilter, mode, sortBy, warehouseFilter);
+        }}
+        onSortChange={(nextSort) => {
+          setSortBy(nextSort);
+          fetchInventory(search, false, 0, brandFilter, motoRefFilter, variantMode, nextSort, warehouseFilter);
+        }}
+        onWarehouseChange={(nextWh) => {
+          setWarehouseFilter(nextWh);
+          fetchInventory(search, false, 0, brandFilter, motoRefFilter, variantMode, sortBy, nextWh);
+        }}
+        onReset={handleResetFilters}
+      />
+
       {/* Acceso a Historial General */}
       <TouchableOpacity
         onPress={() => router.push("/movements")}
@@ -155,19 +322,46 @@ export default function InventoryOverviewScreen() {
         </View>
         <Text className="text-yellow-700 font-bold text-xs">Consultar ›</Text>
       </TouchableOpacity>
+    </View>
+  );
 
-      {/* Lista */}
-      {isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#A16207" />
-          <Text className="text-brand-gray text-xs mt-3">Cargando existencias...</Text>
-        </View>
-      ) : (
+  return (
+    <View className="flex-1 bg-brand-surface">
+      <View className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8">
         <FlatList
-          data={items}
-          keyExtractor={(item) => item.product_id}
+          data={isLoading ? [] : displayedItems}
+          keyExtractor={(item) => `${item.product_id}-${item.warehouse_id}`}
           renderItem={renderItem}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: 24 }}
+          ListHeaderComponent={listHeader}
+          ListFooterComponent={
+            isLoading ? undefined : (
+              <ListPaginationFooter
+                itemCount={displayedItems.length}
+                hasMore={hasMore}
+                isLoadingMore={isLoadingMore}
+                onLoadMore={handleLoadMore}
+                itemLabel="registros"
+              />
+            )
+          }
+          ListEmptyComponent={
+            isLoading ? (
+              <View className="items-center justify-center py-14">
+                <ActivityIndicator size="large" color="#A16207" />
+                <Text className="text-brand-gray text-xs mt-3">Cargando existencias...</Text>
+              </View>
+            ) : (
+              <View className="items-center justify-center py-12 px-6 bg-white rounded-2xl border border-brand-border">
+                <Boxes size={36} color="#9CA3AF" />
+                <Text className="text-brand-black font-bold text-sm mt-2 text-center">
+                  No hay existencias que coincidan con los filtros
+                </Text>
+              </View>
+            )
+          }
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
@@ -179,8 +373,7 @@ export default function InventoryOverviewScreen() {
             />
           }
         />
-      )}
-    </View>
       </View>
+    </View>
   );
 }

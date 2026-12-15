@@ -133,9 +133,9 @@ export const reportService = {
       </html>
     `;
 
-    const { uri } = await Print.printToFileAsync({ html: htmlContent });
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, {
+    const printResult = await Print.printToFileAsync({ html: htmlContent });
+    if (printResult?.uri && (await Sharing.isAvailableAsync())) {
+      await Sharing.shareAsync(printResult.uri, {
         UTI: ".pdf",
         mimeType: "application/pdf",
         dialogTitle: "Exportar Reporte de Inventario Moto Steel",
@@ -233,9 +233,9 @@ export const reportService = {
       </html>
     `;
 
-    const { uri } = await Print.printToFileAsync({ html: htmlContent });
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, {
+    const printResult = await Print.printToFileAsync({ html: htmlContent });
+    if (printResult?.uri && (await Sharing.isAvailableAsync())) {
+      await Sharing.shareAsync(printResult.uri, {
         UTI: ".pdf",
         mimeType: "application/pdf",
         dialogTitle: "Exportar Historial de Movimientos Moto Steel",

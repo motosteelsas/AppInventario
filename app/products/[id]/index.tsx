@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { productService, ProductDetail } from "@/features/products/services/productService";
+import { productService, ProductDetail, ProductInventoryItem } from "@/features/products/services/productService";
 import {
   Package,
   ArrowLeft,
@@ -31,6 +31,7 @@ export default function ProductDetailScreen() {
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [movements, setMovements] = useState<any[]>([]);
   const [inventoryInfo, setInventoryInfo] = useState<{ quantity: number; average_cost: number } | null>(null);
+  const [warehouseStocks, setWarehouseStocks] = useState<ProductInventoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -52,12 +53,22 @@ export default function ProductDetailScreen() {
       setProduct(prod);
       setMovements(movs);
 
-      const foundInv = invList.find((i) => i.product_id === id);
-      if (foundInv) {
+      const matchingInv = invList.filter((i) => i.product_id === id);
+      if (matchingInv.length > 0) {
+        const totalQty = matchingInv.reduce((s, r) => s + Number(r.quantity || 0), 0);
+        const totalVal = matchingInv.reduce(
+          (s, r) => s + Number(r.quantity || 0) * Number(r.average_cost || 0),
+          0
+        );
+        const avgCost =
+          totalQty > 0
+            ? totalVal / totalQty
+            : Number(matchingInv[0].average_cost || 0);
         setInventoryInfo({
-          quantity: Number(foundInv.quantity),
-          average_cost: Number(foundInv.average_cost),
+          quantity: totalQty,
+          average_cost: avgCost,
         });
+        setWarehouseStocks(matchingInv.filter((w) => Boolean(w.warehouse_id)));
       }
     } catch (err: any) {
       setErrorMessage(err?.message || "Error al cargar los datos del producto.");
@@ -173,6 +184,24 @@ export default function ProductDetailScreen() {
                 </View>
               ) : null}
             </View>
+            {(product.brand || product.motorcycle_reference) ? (
+              <View className="flex-row items-center flex-wrap gap-2 mt-2">
+                {product.brand ? (
+                  <View className="px-2.5 py-1 rounded-lg bg-gray-100 border border-gray-200">
+                    <Text className="text-brand-black font-bold text-xs">
+                      Marca: {product.brand}
+                    </Text>
+                  </View>
+                ) : null}
+                {product.motorcycle_reference ? (
+                  <View className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200">
+                    <Text className="text-amber-900 font-bold text-xs">
+                      Moto: {product.motorcycle_reference}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </View>
           <View className="px-2.5 py-1 rounded-lg bg-green-100">
             <Text className="text-green-800 font-bold text-[10px] uppercase">
@@ -213,6 +242,35 @@ export default function ProductDetailScreen() {
             </Text>
           </View>
         </View>
+
+        {warehouseStocks.length > 0 && (
+          <View className="mt-4 pt-3 border-t border-gray-100">
+            <Text className="text-[11px] font-bold text-brand-gray uppercase tracking-wider mb-2">
+              Existencias por Bodega
+            </Text>
+            <View className="gap-2">
+              {warehouseStocks.map((wh) => (
+                <View
+                  key={`${wh.product_id}-${wh.warehouse_id}`}
+                  className="flex-row items-center justify-between bg-blue-50/70 border border-blue-200 px-3 py-2 rounded-xl"
+                >
+                  <View className="flex-1 mr-2">
+                    <Text className="text-blue-950 font-bold text-xs">
+                      {wh.warehouse_name}
+                    </Text>
+                    <Text className="text-blue-800 text-[11px]">
+                      Costo Prom: {formatCurrency(Number(wh.average_cost || 0))} • Valor:{" "}
+                      {formatCurrency(Number(wh.quantity || 0) * Number(wh.average_cost || 0))}
+                    </Text>
+                  </View>
+                  <Text className="text-blue-950 font-black text-sm">
+                    {Math.round(Number(wh.quantity || 0))} unid.
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         {/* Fechas de Registro */}
         <View className="mt-4 pt-3 border-t border-gray-100 flex-row items-center justify-between">

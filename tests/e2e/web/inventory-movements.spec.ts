@@ -32,8 +32,7 @@ test.describe("Flujos E2E Web: Inventario, Entradas, Salidas y Traslados", () =>
     await inputs.nth(1).fill("50000");
     await page.getByText("Confirmar y Registrar Movimiento").click();
 
-    // Debe volver y reflejar 15 und en Stock
-    await page.getByText("Stock", { exact: true }).first().click();
+    // Debe volver a Stock y reflejar 15 und
     await expect(page.getByText("15 und")).toBeVisible();
 
     // 9. Registrar Salida (primero valida bloqueo de sobregiro y luego ejecuta salida válida de 3)

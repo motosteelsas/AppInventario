@@ -11,21 +11,41 @@ import { userService, AuditLogItem } from "@/features/users/services/userService
 import { router, useFocusEffect } from "expo-router";
 import { ArrowLeft, ShieldCheck, User, Calendar, FileText } from "lucide-react-native";
 import { formatColombiaDate } from "@/utils/dateFormat";
+import { ListPaginationFooter } from "@/components/ListPaginationFooter";
+
+const AUDIT_PAGE_SIZE = 30;
 
 export default function AuditLogsScreen() {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
 
-  const fetchLogs = async () => {
+  const fetchLogs = async (append = false, offsetOverride = 0) => {
     try {
-      const data = await userService.getAuditLogs();
-      setLogs(data);
+      const requestOffset = append ? offsetOverride : 0;
+      const data = await userService.getAuditLogs({
+        limit: AUDIT_PAGE_SIZE,
+        offset: requestOffset,
+      });
+      if (append) {
+        setLogs((prev) => {
+          const seen = new Set(prev.map((l) => l.id));
+          return [...prev, ...data.filter((l) => !seen.has(l.id))];
+        });
+      } else {
+        setLogs(data);
+      }
+      setNextOffset(requestOffset + data.length);
+      setHasMore(data.length === AUDIT_PAGE_SIZE);
     } catch (err) {
       console.error(err);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
+      setIsLoadingMore(false);
     }
   };
 
@@ -34,6 +54,12 @@ export default function AuditLogsScreen() {
       fetchLogs();
     }, [])
   );
+
+  const handleLoadMore = () => {
+    if (isLoadingMore || !hasMore) return;
+    setIsLoadingMore(true);
+    fetchLogs(true, nextOffset);
+  };
 
   const renderItem = ({ item }: { item: AuditLogItem }) => (
     <View className="bg-white p-4 rounded-2xl border border-brand-border mb-3 shadow-sm">
@@ -100,6 +126,15 @@ export default function AuditLogsScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           showsVerticalScrollIndicator={false}
+          ListFooterComponent={
+            <ListPaginationFooter
+              itemCount={logs.length}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              onLoadMore={handleLoadMore}
+              itemLabel="registros"
+            />
+          }
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}

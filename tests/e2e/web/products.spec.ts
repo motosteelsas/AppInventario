@@ -40,7 +40,7 @@ test.describe("Flujos E2E Web: Consulta, Creación y Edición de Productos y Var
     await page.getByText("Guardar 2 Variaciones").click();
 
     // Verificar en catálogo
-    await expect(page.getByText("Manigueta Racing")).toBeVisible();
+    await expect(page.getByText("Manigueta Racing", { exact: true })).toBeVisible();
 
     // Abrir detalle de Bomba delantera 3D (Negro-Cromado) y editarlo
     await page.getByText("Negro-Cromado").click();

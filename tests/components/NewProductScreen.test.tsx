@@ -59,6 +59,11 @@ describe("NewProductScreen (Producto Único y Producto con Variaciones)", () => 
       getByPlaceholderText("Ej: Bomba delantera 3D"),
       "Bomba delantera"
     );
+    await fireEvent.press(getByText("Yamaha"));
+    await fireEvent.changeText(
+      getByPlaceholderText("Ej: Pulsar NS 200, FZ 2.0, NMAX 155..."),
+      "FZ 2.0"
+    );
     const numericInputs = getAllByPlaceholderText("0");
     await fireEvent.changeText(numericInputs[0], "40000"); // Valor Costo
     await fireEvent.changeText(numericInputs[1], "75000"); // Precio Venta
@@ -72,7 +77,10 @@ describe("NewProductScreen (Producto Único y Producto con Variaciones)", () => 
         undefined,
         75000,
         40000,
-        10
+        10,
+        undefined,
+        "Yamaha",
+        "FZ 2.0"
       );
       expect(router.back).toHaveBeenCalled();
     });
@@ -90,6 +98,11 @@ describe("NewProductScreen (Producto Único y Producto con Variaciones)", () => 
     await fireEvent.changeText(
       getByPlaceholderText("Ej: Bomba delantera 3D"),
       "Bomba delantera 3D"
+    );
+    await fireEvent.press(getByText("Bajaj"));
+    await fireEvent.changeText(
+      getByPlaceholderText("Ej: Pulsar NS 200, FZ 2.0, NMAX 155..."),
+      "Pulsar NS 200"
     );
 
     // Cambiar al modo Con Variaciones
@@ -127,7 +140,9 @@ describe("NewProductScreen (Producto Único y Producto con Variaciones)", () => 
             sale_price: 80000,
             initial_quantity: 6,
           },
-        ]
+        ],
+        "Bajaj",
+        "Pulsar NS 200"
       );
       expect(router.back).toHaveBeenCalled();
     });
