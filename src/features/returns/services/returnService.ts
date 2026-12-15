@@ -107,12 +107,16 @@ const formatReturnError = (error: any, fallbackMessage: string): Error => {
 };
 
 export const returnService = {
-  /** Consulta listado de devoluciones con filtros opcionales por propietario, plataforma o estado. */
+  /** Consulta listado de devoluciones con filtros opcionales y paginación. */
   async getReturns(filters?: {
     owner?: ReturnOwner | "all";
     platform?: ReturnPlatform | "all";
     status?: ReturnStatus | "all";
     search?: string;
+    startDate?: string;
+    endDate?: string;
+    limit?: number;
+    offset?: number;
   }): Promise<ReturnRecord[]> {
     let query = supabase
       .from("returns")
@@ -152,6 +156,19 @@ export const returnService = {
 
     if (filters?.status && filters.status !== "all") {
       query = query.eq("status", filters.status);
+    }
+
+    if (filters?.startDate) {
+      query = query.gte("created_at", filters.startDate);
+    }
+
+    if (filters?.endDate) {
+      query = query.lte("created_at", filters.endDate);
+    }
+
+    if (typeof filters?.limit === "number") {
+      const offset = Math.max(filters.offset ?? 0, 0);
+      query = query.range(offset, offset + Math.max(filters.limit, 1) - 1);
     }
 
     const { data, error } = await query;

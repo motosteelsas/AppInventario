@@ -45,7 +45,7 @@ describe("LoginScreen (Formulario de autenticación)", () => {
     });
   });
 
-  it("muestra mensaje de error cuando signIn rechaza las credenciales", async () => {
+  it("traduce al español el mensaje cuando signIn rechaza con Invalid login credentials", async () => {
     mockSignIn.mockRejectedValueOnce(new Error("Invalid login credentials"));
     const { getByPlaceholderText, getByText } = await render(<LoginScreen />);
 
@@ -57,7 +57,9 @@ describe("LoginScreen (Formulario de autenticación)", () => {
     await fireEvent.press(getByText("Ingresar al Sistema"));
 
     await waitFor(() => {
-      expect(getByText("Invalid login credentials")).toBeTruthy();
+      expect(
+        getByText("Credenciales inválidas. Verifique su correo y contraseña.")
+      ).toBeTruthy();
     });
   });
 
@@ -69,5 +71,18 @@ describe("LoginScreen (Formulario de autenticación)", () => {
 
     await fireEvent.press(getByText("¿No tienes cuenta? Regístrate aquí"));
     expect(router.push).toHaveBeenCalledWith("/(auth)/register");
+  });
+
+  it("permite alternar la visibilidad de la contraseña con el botón del ojo", async () => {
+    const { getByPlaceholderText, getByLabelText } = await render(<LoginScreen />);
+    const passwordInput = getByPlaceholderText("••••••••");
+
+    expect(passwordInput.props.secureTextEntry).toBe(true);
+
+    await fireEvent.press(getByLabelText("Mostrar contraseña"));
+    expect(getByPlaceholderText("••••••••").props.secureTextEntry).toBe(false);
+
+    await fireEvent.press(getByLabelText("Ocultar contraseña"));
+    expect(getByPlaceholderText("••••••••").props.secureTextEntry).toBe(true);
   });
 });

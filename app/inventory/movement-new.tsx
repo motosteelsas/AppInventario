@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -6,28 +6,35 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
+  Modal,
+  Pressable,
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { productService, ProductInventoryItem } from "@/features/products/services/productService";
-import { inventoryService } from "@/features/inventory/services/inventoryService";
+import { inventoryService, WarehouseItem } from "@/features/inventory/services/inventoryService";
 import { MovementType } from "@/types/database";
+import { CatalogPicker } from "@/components/CatalogPicker";
+import { SelectDropdown } from "@/components/SelectDropdown";
+import { useFeedback } from "@/context/FeedbackContext";
 import {
   ArrowLeft,
   ArrowDownLeft,
   ArrowUpRight,
   ArrowLeftRight,
+  ArrowRightLeft,
   Plus,
   Trash2,
   CheckCircle2,
   AlertTriangle,
   Boxes,
-  DollarSign,
   ShieldAlert,
+  Warehouse,
 } from "lucide-react-native";
+
+type ExtendedMovementMode = MovementType | "transfer";
 
 interface SelectedProductItem {
   product_id: string;
@@ -39,12 +46,15 @@ interface SelectedProductItem {
 }
 
 export default function NewMovementScreen() {
-  const { type } = useLocalSearchParams<{ type?: MovementType }>();
+  const { type } = useLocalSearchParams<{ type?: ExtendedMovementMode }>();
   const { role } = useAuth();
+  const { showToast } = useFeedback();
 
-  const [movementType, setMovementType] = useState<MovementType>(type || "receipt");
+  const [movementType, setMovementType] = useState<ExtendedMovementMode>(type || "receipt");
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
   const [warehouseId, setWarehouseId] = useState<string>("");
   const [warehouseName, setWarehouseName] = useState<string>("");
+  const [toWarehouseId, setToWarehouseId] = useState<string>("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -55,6 +65,12 @@ export default function NewMovementScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Modal de creación rápida de bodega (solo Admin)
+  const [warehouseModalOpen, setWarehouseModalOpen] = useState(false);
+  const [newWarehouseName, setNewWarehouseName] = useState("");
+  const [newWarehouseDesc, setNewWarehouseDesc] = useState("");
+  const [isCreatingWarehouse, setIsCreatingWarehouse] = useState(false);
 
   // Regla estricta: Solo Administrador y Personal de bodega pueden registrar movimientos
   const canRegister = role === "admin" || role === "warehouse";
@@ -68,13 +84,33 @@ export default function NewMovementScreen() {
     const loadInitialData = async () => {
       try {
         setIsLoading(true);
-        const [wh, products] = await Promise.all([
+        const warehousesPromise =
+          typeof inventoryService.getActiveWarehouses === "function"
+            ? Promise.resolve(inventoryService.getActiveWarehouses()).catch(() => [])
+            : Promise.resolve([]);
+
+        const [wh, activeList, products] = await Promise.all([
           inventoryService.getDefaultWarehouse(),
+          warehousesPromise,
           productService.getProductsWithInventory(),
         ]);
-        if (wh) {
-          setWarehouseId(wh.id);
-          setWarehouseName(wh.name);
+
+        const resolvedList: WarehouseItem[] =
+          activeList && activeList.length > 0
+            ? activeList
+            : wh
+              ? [wh as WarehouseItem]
+              : [];
+
+        setWarehouses(resolvedList);
+        const defaultWh = wh || resolvedList[0];
+        if (defaultWh) {
+          setWarehouseId(defaultWh.id);
+          setWarehouseName(defaultWh.name);
+        }
+        if (resolvedList.length > 1) {
+          const secondWh = resolvedList.find((w) => w.id !== (defaultWh?.id ?? ""));
+          if (secondWh) setToWarehouseId(secondWh.id);
         }
         setCatalog(products);
       } catch (err: any) {
@@ -87,9 +123,78 @@ export default function NewMovementScreen() {
     loadInitialData();
   }, [canRegister]);
 
+  // Catálogo filtrado por la bodega seleccionada/origen cuando existen múltiples bodegas
+  const warehouseCatalog = useMemo(() => {
+    if (!warehouseId) return catalog;
+    const forWh = catalog.filter((item) => !item.warehouse_id || item.warehouse_id === warehouseId);
+    return forWh.length > 0 ? forWh : catalog;
+  }, [catalog, warehouseId]);
+
+  const warehouseOptions = useMemo(
+    () =>
+      warehouses.map((w) => ({
+        label: w.name,
+        value: w.id,
+        description: w.description || undefined,
+      })),
+    [warehouses]
+  );
+
+  const handleSelectSourceWarehouse = (nextId: string) => {
+    setWarehouseId(nextId);
+    const found = warehouses.find((w) => w.id === nextId);
+    if (found) setWarehouseName(found.name);
+    // Actualizar stock actual de items seleccionados según la bodega elegida
+    setSelectedItems((prev) =>
+      prev.map((item) => {
+        const match = catalog.find(
+          (c) =>
+            c.product_id === item.product_id &&
+            (!c.warehouse_id || c.warehouse_id === nextId)
+        );
+        return match
+          ? {
+              ...item,
+              current_stock: Number(match.quantity),
+              current_cost: Number(match.average_cost),
+            }
+          : item;
+      })
+    );
+  };
+
+  const handleCreateWarehouse = async () => {
+    if (!newWarehouseName.trim()) {
+      setErrorMessage("Ingrese un nombre para la nueva bodega.");
+      return;
+    }
+    setIsCreatingWarehouse(true);
+    try {
+      const created = await inventoryService.createWarehouse(
+        newWarehouseName,
+        newWarehouseDesc
+      );
+      const updatedList = [...warehouses, created];
+      setWarehouses(updatedList);
+      if (movementType === "transfer" && !toWarehouseId) {
+        setToWarehouseId(created.id);
+      } else if (updatedList.length > 1) {
+        setToWarehouseId(created.id);
+      }
+      setWarehouseModalOpen(false);
+      setNewWarehouseName("");
+      setNewWarehouseDesc("");
+      showToast(`Bodega "${created.name}" creada correctamente.`, "success");
+    } catch (err: any) {
+      setErrorMessage(err?.message || "No se pudo crear la bodega.");
+    } finally {
+      setIsCreatingWarehouse(false);
+    }
+  };
+
   const handleAddItem = (product: ProductInventoryItem) => {
     if (selectedItems.some((item) => item.product_id === product.product_id)) {
-      Alert.alert("Aviso", "Este producto ya está incluido en el movimiento actual.");
+      setErrorMessage("Este producto ya está incluido en el movimiento actual.");
       return;
     }
 
@@ -133,6 +238,17 @@ export default function NewMovementScreen() {
       return;
     }
 
+    if (movementType === "transfer") {
+      if (!warehouseId || !toWarehouseId) {
+        setErrorMessage("Debe seleccionar bodega origen y bodega destino para trasladar.");
+        return;
+      }
+      if (warehouseId === toWarehouseId) {
+        setErrorMessage("La bodega origen y la bodega destino deben ser diferentes.");
+        return;
+      }
+    }
+
     // Validar justificación para ajustes
     if (movementType === "adjustment_in" || movementType === "adjustment_out") {
       if (!notes.trim()) {
@@ -149,11 +265,11 @@ export default function NewMovementScreen() {
         return;
       }
 
-      // Validar salidas contra existencias
-      if (movementType === "issue" || movementType === "adjustment_out") {
+      // Validar salidas y traslados contra existencias de la bodega origen
+      if (movementType === "issue" || movementType === "adjustment_out" || movementType === "transfer") {
         if (qty > it.current_stock) {
           setErrorMessage(
-            `No es posible despachar ${qty} unidades de "${it.product_name}". Las existencias disponibles son ${it.current_stock}.`
+            `No es posible ${movementType === "transfer" ? "trasladar" : "despachar"} ${qty} unidades de "${it.product_name}". Las existencias disponibles son ${it.current_stock}.`
           );
           return;
         }
@@ -173,26 +289,38 @@ export default function NewMovementScreen() {
       // Generar clave de idempotencia única
       const idempotencyKey = `mov-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
-      const itemsPayload = selectedItems.map((it) => ({
-        product_id: it.product_id,
-        quantity: parseFloat(it.quantity),
-        unit_cost: it.unit_cost ? parseFloat(it.unit_cost) : undefined,
-      }));
+      if (movementType === "transfer") {
+        await inventoryService.transferInventory({
+          from_warehouse_id: warehouseId,
+          to_warehouse_id: toWarehouseId,
+          reference: reference.trim(),
+          notes: notes.trim(),
+          idempotency_key: idempotencyKey,
+          items: selectedItems.map((it) => ({
+            product_id: it.product_id,
+            quantity: parseFloat(it.quantity),
+          })),
+        });
+        showToast("Traslado entre bodegas registrado correctamente.", "success");
+      } else {
+        const itemsPayload = selectedItems.map((it) => ({
+          product_id: it.product_id,
+          quantity: parseFloat(it.quantity),
+          unit_cost: it.unit_cost ? parseFloat(it.unit_cost) : undefined,
+        }));
 
-      await inventoryService.createInventoryMovement({
-        movement_type: movementType,
-        warehouse_id: warehouseId,
-        reference: reference.trim(),
-        notes: notes.trim(),
-        idempotency_key: idempotencyKey,
-        items: itemsPayload,
-      });
+        await inventoryService.createInventoryMovement({
+          movement_type: movementType,
+          warehouse_id: warehouseId,
+          reference: reference.trim(),
+          notes: notes.trim(),
+          idempotency_key: idempotencyKey,
+          items: itemsPayload,
+        });
 
-      Alert.alert(
-        "Movimiento Registrado",
-        "El movimiento de inventario ha sido procesado de manera transaccional y las existencias han sido actualizadas.",
-        [{ text: "Aceptar", onPress: () => router.replace("/inventory") }]
-      );
+        showToast("Movimiento de inventario registrado correctamente.", "success");
+      }
+      router.back();
     } catch (err: any) {
       setErrorMessage(err?.message || "Ocurrió un error al procesar el movimiento.");
       setIsSubmitting(false);
@@ -209,6 +337,8 @@ export default function NewMovementScreen() {
         return "Ajuste Positivo (+)";
       case "adjustment_out":
         return "Ajuste Negativo (-)";
+      case "transfer":
+        return "Traslado entre Bodegas";
     }
   };
 
@@ -347,7 +477,88 @@ export default function NewMovementScreen() {
                 Ajuste (-)
               </Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setMovementType("transfer")}
+              className={`px-3 py-2 rounded-xl flex-row items-center ${
+                movementType === "transfer" ? "bg-blue-700" : "bg-gray-100"
+              }`}
+            >
+              <ArrowRightLeft
+                size={14}
+                color={movementType === "transfer" ? "#FFFFFF" : "#121212"}
+              />
+              <Text
+                className={`text-xs font-bold ml-1.5 ${
+                  movementType === "transfer" ? "text-white" : "text-brand-black"
+                }`}
+              >
+                Traslado
+              </Text>
+            </TouchableOpacity>
           </View>
+
+          {/* Selectores de bodega para traslados o multi-bodega */}
+          {movementType === "transfer" ? (
+            <View className="mb-3 p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl gap-3">
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center">
+                  <Warehouse size={15} color="#1D4ED8" />
+                  <Text className="text-blue-900 font-bold text-xs ml-1.5">
+                    Bodegas del Traslado
+                  </Text>
+                </View>
+                {role === "admin" && (
+                  <TouchableOpacity
+                    onPress={() => setWarehouseModalOpen(true)}
+                    className="bg-white border border-blue-300 px-2.5 py-1 rounded-lg flex-row items-center"
+                  >
+                    <Plus size={12} color="#1D4ED8" />
+                    <Text className="text-blue-800 font-bold text-[11px] ml-1">
+                      Nueva Bodega
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {warehouses.length < 2 ? (
+                <Text className="text-amber-800 text-xs bg-amber-50 border border-amber-200 p-2.5 rounded-lg">
+                  Solo hay {warehouses.length} bodega activa. Cree una segunda bodega para realizar traslados.
+                </Text>
+              ) : (
+                <View className="gap-3 md:flex-row">
+                  <View className="flex-1">
+                    <SelectDropdown
+                      label="Bodega Origen"
+                      value={warehouseId || null}
+                      options={warehouseOptions}
+                      onSelect={handleSelectSourceWarehouse}
+                      required
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <SelectDropdown
+                      label="Bodega Destino"
+                      value={toWarehouseId || null}
+                      options={warehouseOptions}
+                      onSelect={setToWarehouseId}
+                      required
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+          ) : warehouses.length > 1 ? (
+            <View className="mb-3">
+              <SelectDropdown
+                label="Bodega"
+                value={warehouseId || null}
+                options={warehouseOptions}
+                onSelect={handleSelectSourceWarehouse}
+                required
+              />
+            </View>
+          ) : null}
 
           {/* Referencia y Justificación */}
           <View className="mb-3">
@@ -413,37 +624,11 @@ export default function NewMovementScreen() {
 
           {/* Modal / Selector Rápido de Productos */}
           {activePicker && (
-            <View className="p-3 bg-gray-50 border border-brand-border rounded-xl mb-4">
-              <Text className="text-xs font-bold text-brand-black mb-2 uppercase">
-                Seleccione un producto del catálogo:
-              </Text>
-              {catalog.map((prod) => (
-                <TouchableOpacity
-                  key={prod.product_id}
-                  onPress={() => handleAddItem(prod)}
-                  className="py-2.5 px-3 bg-white rounded-lg border border-gray-200 mb-1.5 flex-row items-center justify-between"
-                >
-                  <View className="flex-1 mr-2">
-                    <View className="flex-row items-center flex-wrap gap-1.5">
-                      <Text className="text-brand-black font-semibold text-xs">
-                        {prod.product_name}
-                      </Text>
-                      {prod.product_variant ? (
-                        <View className="px-1.5 py-0.5 rounded bg-brand-black">
-                          <Text className="text-brand-gold font-bold text-[10px]">
-                            {prod.product_variant}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text className="text-brand-gray text-[10px] mt-0.5">
-                      Stock: {Number(prod.quantity).toFixed(0)} | Costo Prom: ${Number(prod.average_cost).toLocaleString()}
-                    </Text>
-                  </View>
-                  <Plus size={16} color="#DC2626" />
-                </TouchableOpacity>
-              ))}
-            </View>
+            <CatalogPicker
+              catalog={warehouseCatalog}
+              onSelect={handleAddItem}
+              showStockMeta
+            />
           )}
 
           {/* Items Seleccionados */}
@@ -525,12 +710,84 @@ export default function NewMovementScreen() {
             <>
               <CheckCircle2 size={18} color="#FFFFFF" />
               <Text className="text-white font-bold text-sm ml-2">
-                Confirmar y Registrar Movimiento
+                {movementType === "transfer"
+                  ? "Confirmar y Ejecutar Traslado"
+                  : "Confirmar y Registrar Movimiento"}
               </Text>
             </>
           )}
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Modal para crear una nueva bodega (Solo Admin) */}
+      <Modal
+        visible={warehouseModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isCreatingWarehouse) setWarehouseModalOpen(false);
+        }}
+      >
+        <Pressable
+          onPress={() => !isCreatingWarehouse && setWarehouseModalOpen(false)}
+          className="flex-1 bg-black/50 justify-center items-center p-5"
+        >
+          <Pressable
+            onPress={() => {}}
+            className="w-full max-w-md bg-white rounded-2xl border border-brand-border p-5 shadow-xl"
+          >
+            <Text className="text-base font-black text-brand-black mb-1">
+              Nueva Bodega
+            </Text>
+            <Text className="text-xs text-brand-gray mb-4">
+              Registre una nueva sede o bodega para gestionar traslados e inventarios separados.
+            </Text>
+
+            <Text className="text-[11px] font-bold text-brand-black uppercase tracking-wider mb-1">
+              Nombre *
+            </Text>
+            <TextInput
+              value={newWarehouseName}
+              onChangeText={setNewWarehouseName}
+              placeholder="Ej: Bodega Norte / Punto de Venta"
+              placeholderTextColor="#9CA3AF"
+              className="border border-brand-border rounded-xl px-3.5 py-2.5 bg-gray-50 text-brand-black text-xs mb-3"
+            />
+
+            <Text className="text-[11px] font-bold text-brand-black uppercase tracking-wider mb-1">
+              Descripción (Opcional)
+            </Text>
+            <TextInput
+              value={newWarehouseDesc}
+              onChangeText={setNewWarehouseDesc}
+              placeholder="Dirección o referencia interna"
+              placeholderTextColor="#9CA3AF"
+              className="border border-brand-border rounded-xl px-3.5 py-2.5 bg-gray-50 text-brand-black text-xs mb-4"
+            />
+
+            <View className="flex-row gap-2.5">
+              <TouchableOpacity
+                onPress={() => setWarehouseModalOpen(false)}
+                disabled={isCreatingWarehouse}
+                className="flex-1 py-3 rounded-xl border border-brand-border bg-gray-50 items-center justify-center"
+              >
+                <Text className="text-xs font-bold text-brand-black">Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleCreateWarehouse}
+                disabled={isCreatingWarehouse}
+                className="flex-1 py-3 rounded-xl bg-brand-black items-center justify-center"
+              >
+                {isCreatingWarehouse ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text className="text-xs font-bold text-white">Crear Bodega</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }

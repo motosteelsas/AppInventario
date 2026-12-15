@@ -54,3 +54,71 @@ export function formatColombiaDate(
       : `${day}/${month}/${year} ${hour}:${minute}`;
   }
 }
+
+export type DateRangePreset = "all" | "today" | "7d" | "month" | "custom";
+
+/**
+ * Calcula límites ISO UTC equivalentes a días calendario en Colombia (America/Bogota, UTC-5)
+ * para filtrar consultas en Supabase por rango de fechas.
+ */
+export function getColombiaDateRangeBounds(
+  preset: DateRangePreset,
+  customStart?: string,
+  customEnd?: string,
+  now: Date = new Date()
+): { startDate?: string; endDate?: string } {
+  if (preset === "all") return {};
+
+  const bogotaOffsetMs = 5 * 60 * 60 * 1000;
+  const bogotaNow = new Date(now.getTime() - bogotaOffsetMs);
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  const toBogotaDayStr = (d: Date) =>
+    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+  const toUtcStartIso = (yyyyMmDd: string) =>
+    new Date(`${yyyyMmDd}T00:00:00.000-05:00`).toISOString();
+
+  const toUtcEndIso = (yyyyMmDd: string) =>
+    new Date(`${yyyyMmDd}T23:59:59.999-05:00`).toISOString();
+
+  if (preset === "custom") {
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    return {
+      startDate:
+        customStart && dateRegex.test(customStart.trim())
+          ? toUtcStartIso(customStart.trim())
+          : undefined,
+      endDate:
+        customEnd && dateRegex.test(customEnd.trim())
+          ? toUtcEndIso(customEnd.trim())
+          : undefined,
+    };
+  }
+
+  const todayStr = toBogotaDayStr(bogotaNow);
+
+  if (preset === "today") {
+    return {
+      startDate: toUtcStartIso(todayStr),
+      endDate: toUtcEndIso(todayStr),
+    };
+  }
+
+  if (preset === "7d") {
+    const startBogota = new Date(bogotaNow.getTime() - 6 * 24 * 60 * 60 * 1000);
+    return {
+      startDate: toUtcStartIso(toBogotaDayStr(startBogota)),
+      endDate: toUtcEndIso(todayStr),
+    };
+  }
+
+  // "month": desde el día 1 del mes actual en Colombia
+  const monthStartStr = `${bogotaNow.getUTCFullYear()}-${pad(
+    bogotaNow.getUTCMonth() + 1
+  )}-01`;
+  return {
+    startDate: toUtcStartIso(monthStartStr),
+    endDate: toUtcEndIso(todayStr),
+  };
+}

@@ -10,6 +10,7 @@ import {
   ScrollView,
 } from "react-native";
 import { authService } from "@/features/auth/services/authService";
+import { translateAuthError } from "@/utils/authError";
 import { router } from "expo-router";
 import { ArrowLeft, Mail, CheckCircle2, ShieldAlert } from "lucide-react-native";
 
@@ -32,7 +33,10 @@ export default function ForgotPasswordScreen() {
       setSuccess(true);
     } catch (error: any) {
       setErrorMessage(
-        error?.message || "Ocurrió un error al procesar la solicitud de recuperación."
+        translateAuthError(
+          error,
+          "Ocurrió un error al procesar la solicitud de recuperación."
+        )
       );
     } finally {
       setIsSubmitting(false);

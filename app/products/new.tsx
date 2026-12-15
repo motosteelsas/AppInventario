@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { productService, ProductVariantInput } from "@/features/products/services/productService";
 import { router, useLocalSearchParams } from "expo-router";
+import { useFeedback } from "@/context/FeedbackContext";
 import {
   PackagePlus,
   AlertCircle,
@@ -31,6 +32,18 @@ interface VariantRow {
   salePrice: string;
   initialQuantity: string;
 }
+
+const SUGGESTED_BRANDS = [
+  "Universal",
+  "Yamaha",
+  "Bajaj",
+  "Honda",
+  "Suzuki",
+  "AKT",
+  "TVS",
+  "Kawasaki",
+  "KTM",
+];
 
 const SUGGESTED_VARIANTS = [
   "Cromada",
@@ -56,9 +69,19 @@ const createEmptyRow = (
 });
 
 export default function NewProductScreen() {
-  const params = useLocalSearchParams<{ name?: string; withVariants?: string }>();
+  const params = useLocalSearchParams<{
+    name?: string;
+    withVariants?: string;
+    brand?: string;
+    motorcycleReference?: string;
+  }>();
+  const { showToast } = useFeedback();
 
   const [name, setName] = useState(params.name ? String(params.name) : "");
+  const [brand, setBrand] = useState(params.brand ? String(params.brand) : "");
+  const [motorcycleReference, setMotorcycleReference] = useState(
+    params.motorcycleReference ? String(params.motorcycleReference) : ""
+  );
   const [hasVariants, setHasVariants] = useState(params.withVariants === "1");
 
   // Campos para producto único
@@ -80,10 +103,16 @@ export default function NewProductScreen() {
     if (params.name) {
       setName(String(params.name));
     }
+    if (params.brand) {
+      setBrand(String(params.brand));
+    }
+    if (params.motorcycleReference) {
+      setMotorcycleReference(String(params.motorcycleReference));
+    }
     if (params.withVariants === "1") {
       setHasVariants(true);
     }
-  }, [params.name, params.withVariants]);
+  }, [params.name, params.brand, params.motorcycleReference, params.withVariants]);
 
   const handleAddVariantRow = (presetName = "") => {
     // Evitar duplicados si viene de un chip rápido
@@ -177,8 +206,12 @@ export default function NewProductScreen() {
           undefined,
           parsedSalePrice,
           parsedCost,
-          parsedQty
+          parsedQty,
+          undefined,
+          brand.trim() || undefined,
+          motorcycleReference.trim() || undefined
         );
+        showToast(`Producto "${name.trim()}" creado correctamente.`, "success");
         router.back();
       } catch (err: any) {
         setErrorMessage(
@@ -247,7 +280,16 @@ export default function NewProductScreen() {
 
     setIsSubmitting(true);
     try {
-      await productService.createProductWithVariants(name, parsedVariants);
+      await productService.createProductWithVariants(
+        name,
+        parsedVariants,
+        brand.trim() || undefined,
+        motorcycleReference.trim() || undefined
+      );
+      showToast(
+        `${parsedVariants.length} variaciones registradas para "${name.trim()}".`,
+        "success"
+      );
       router.back();
     } catch (err: any) {
       setErrorMessage(
@@ -304,7 +346,7 @@ export default function NewProductScreen() {
           )}
 
           {/* Campo Nombre del Producto */}
-          <View className="mb-6">
+          <View className="mb-5">
             <Text className="text-xs font-bold text-brand-black uppercase tracking-wider mb-2">
               Nombre del Producto *
             </Text>
@@ -315,6 +357,69 @@ export default function NewProductScreen() {
               placeholderTextColor="#9CA3AF"
               className="border border-brand-border rounded-xl px-4 py-3 bg-gray-50 text-brand-black text-sm focus:border-brand-black"
             />
+          </View>
+
+          {/* Marca y Referencia de Moto */}
+          <View className="mb-6 p-4 rounded-2xl bg-gray-50 border border-brand-border">
+            <Text className="text-xs font-bold text-brand-black uppercase tracking-wider mb-3">
+              Marca y Referencia de la Moto (Opcional)
+            </Text>
+
+            <View className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
+              <View>
+                <Text className="text-[11px] font-bold text-brand-gray uppercase mb-1.5">
+                  Marca de la Moto
+                </Text>
+                <TextInput
+                  value={brand}
+                  onChangeText={setBrand}
+                  placeholder="Ej: Yamaha, Bajaj, Honda, Universal..."
+                  placeholderTextColor="#9CA3AF"
+                  className="border border-brand-border rounded-xl px-3.5 py-2.5 bg-white text-brand-black text-sm focus:border-brand-black"
+                />
+              </View>
+
+              <View>
+                <Text className="text-[11px] font-bold text-brand-gray uppercase mb-1.5">
+                  Referencia de la Moto
+                </Text>
+                <TextInput
+                  value={motorcycleReference}
+                  onChangeText={setMotorcycleReference}
+                  placeholder="Ej: Pulsar NS 200, FZ 2.0, NMAX 155..."
+                  placeholderTextColor="#9CA3AF"
+                  className="border border-brand-border rounded-xl px-3.5 py-2.5 bg-white text-brand-black text-sm focus:border-brand-black"
+                />
+              </View>
+            </View>
+
+            <Text className="text-[10px] font-bold text-brand-gray uppercase mb-1.5">
+              Marcas Frecuentes:
+            </Text>
+            <View className="flex-row flex-wrap gap-1.5">
+              {SUGGESTED_BRANDS.map((b) => {
+                const active = brand.trim().toLowerCase() === b.toLowerCase();
+                return (
+                  <TouchableOpacity
+                    key={b}
+                    onPress={() => setBrand(active ? "" : b)}
+                    className={`px-2.5 py-1 rounded-lg border ${
+                      active
+                        ? "bg-brand-black border-brand-black"
+                        : "bg-white border-brand-border"
+                    }`}
+                  >
+                    <Text
+                      className={`text-[11px] font-bold ${
+                        active ? "text-brand-gold" : "text-brand-black"
+                      }`}
+                    >
+                      {b}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
 
           {/* Selector de Tipo: Producto Único vs Con Variaciones */}

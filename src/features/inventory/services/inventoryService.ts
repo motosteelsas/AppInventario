@@ -41,6 +41,43 @@ export interface MovementDetailItem {
   total_cost: number;
 }
 
+export interface WarehouseItem {
+  id: string;
+  name: string;
+  description: string | null;
+  is_active: boolean;
+}
+
+export interface TransferItemPayload {
+  product_id: string;
+  quantity: number;
+}
+
+export interface TransferInventoryPayload {
+  from_warehouse_id: string;
+  to_warehouse_id: string;
+  reference?: string;
+  notes?: string;
+  idempotency_key?: string;
+  items: TransferItemPayload[];
+}
+
+export interface CancelMovementResult {
+  cancelled_movement_id: string;
+  cancelled_movement_number: number;
+  reversal_movement_id: string;
+  reversal_movement_number: number;
+  status: string;
+}
+
+export interface TransferInventoryResult {
+  out_movement_id: string;
+  out_movement_number: number;
+  in_movement_id: string;
+  in_movement_number?: number;
+  is_duplicate: boolean;
+}
+
 export interface FullMovementDetail {
   id: string;
   movement_number: number;
@@ -53,12 +90,17 @@ export interface FullMovementDetail {
   reference: string | null;
   notes: string | null;
   status: string;
+  cancelled_by?: string | null;
+  cancelled_by_name?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
+  related_movement_id?: string | null;
   created_at: string;
   items: MovementDetailItem[];
 }
 
 export const inventoryService = {
-  // Obtener la bodega activa (inicialmente Bodega Principal)
+  // Obtener la bodega activa por defecto (inicialmente Bodega Principal)
   async getDefaultWarehouse() {
     const { data, error } = await supabase
       .from("warehouses")
@@ -73,6 +115,73 @@ export const inventoryService = {
       throw error;
     }
     return data;
+  },
+
+  // Listar todas las bodegas activas para traslados y filtros multi-bodega
+  async getActiveWarehouses(): Promise<WarehouseItem[]> {
+    const { data, error } = await supabase
+      .from("warehouses")
+      .select("id, name, description, is_active")
+      .eq("is_active", true)
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      console.error("Error al listar bodegas activas:", error);
+      throw error;
+    }
+    return (data || []) as WarehouseItem[];
+  },
+
+  // Crear una nueva bodega (solo Admin mediante RPC segura)
+  async createWarehouse(name: string, description?: string): Promise<WarehouseItem> {
+    const { data, error } = await supabase.rpc("create_warehouse", {
+      p_name: name.trim(),
+      p_description: description && description.trim() !== "" ? description.trim() : null,
+    });
+
+    if (error) {
+      console.error("Error al crear bodega:", error);
+      throw error;
+    }
+    return data as WarehouseItem;
+  },
+
+  // Anular un movimiento mediante contramovimiento atómico (solo Admin)
+  async cancelInventoryMovement(
+    movementId: string,
+    reason: string
+  ): Promise<CancelMovementResult> {
+    const { data, error } = await supabase.rpc("cancel_inventory_movement", {
+      p_movement_id: movementId,
+      p_reason: reason.trim(),
+    });
+
+    if (error) {
+      console.error("Error al anular movimiento de inventario:", error);
+      throw error;
+    }
+    return data as CancelMovementResult;
+  },
+
+  // Trasladar inventario de forma atómica entre dos bodegas
+  async transferInventory(
+    payload: TransferInventoryPayload
+  ): Promise<TransferInventoryResult> {
+    const { data, error } = await supabase.rpc("transfer_inventory", {
+      p_from_warehouse_id: payload.from_warehouse_id,
+      p_to_warehouse_id: payload.to_warehouse_id,
+      p_reference:
+        payload.reference && payload.reference.trim() !== "" ? payload.reference.trim() : null,
+      p_notes: payload.notes && payload.notes.trim() !== "" ? payload.notes.trim() : null,
+      p_idempotency_key: payload.idempotency_key || null,
+      p_items: payload.items,
+    });
+
+    if (error) {
+      console.error("Error al trasladar inventario entre bodegas:", error);
+      throw error;
+    }
+    return data as TransferInventoryResult;
   },
 
   // Registrar un movimiento de inventario transaccional mediante RPC
@@ -93,12 +202,15 @@ export const inventoryService = {
     return data;
   },
 
-  // Consultar historial de movimientos con filtros opcionales
+  // Consultar historial de movimientos con filtros opcionales y paginación real
   async getMovements(filters?: {
     type?: MovementType | "all";
     userId?: string;
+    warehouseId?: string;
     startDate?: string;
     endDate?: string;
+    limit?: number;
+    offset?: number;
   }): Promise<InventoryMovementListItem[]> {
     let query = supabase
       .from("inventory_movements")
@@ -126,12 +238,21 @@ export const inventoryService = {
       query = query.eq("user_id", filters.userId);
     }
 
+    if (filters?.warehouseId) {
+      query = query.eq("warehouse_id", filters.warehouseId);
+    }
+
     if (filters?.startDate) {
       query = query.gte("created_at", filters.startDate);
     }
 
     if (filters?.endDate) {
       query = query.lte("created_at", filters.endDate);
+    }
+
+    if (typeof filters?.limit === "number") {
+      const offset = Math.max(filters.offset ?? 0, 0);
+      query = query.range(offset, offset + Math.max(filters.limit, 1) - 1);
     }
 
     const { data, error } = await query;
@@ -178,9 +299,14 @@ export const inventoryService = {
         reference,
         notes,
         status,
+        cancelled_by,
+        cancelled_at,
+        cancellation_reason,
+        related_movement_id,
         created_at,
         warehouses:warehouse_id (name),
         profiles:user_id (full_name, email),
+        canceller:cancelled_by (full_name),
         inventory_movement_items (
           id,
           product_id,
@@ -221,6 +347,11 @@ export const inventoryService = {
       reference: data.reference,
       notes: data.notes,
       status: data.status,
+      cancelled_by: data.cancelled_by ?? null,
+      cancelled_by_name: (data.canceller as any)?.full_name ?? null,
+      cancelled_at: data.cancelled_at ?? null,
+      cancellation_reason: data.cancellation_reason ?? null,
+      related_movement_id: data.related_movement_id ?? null,
       created_at: data.created_at,
       items,
     };

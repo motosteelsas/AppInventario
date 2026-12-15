@@ -196,4 +196,17 @@ describe("returnService", () => {
     );
     consoleSpy.mockRestore();
   });
+
+  it("aplica paginación range cuando getReturns recibe limit y offset", async () => {
+    const queryBuilder: any = {
+      select: jest.fn().mockReturnThis(),
+      order: jest.fn().mockReturnThis(),
+      range: jest.fn().mockResolvedValueOnce({ data: [], error: null }),
+    };
+    (supabase.from as jest.Mock).mockReturnValueOnce(queryBuilder);
+
+    await returnService.getReturns({ limit: 25, offset: 50 });
+
+    expect(queryBuilder.range).toHaveBeenCalledWith(50, 74);
+  });
 });

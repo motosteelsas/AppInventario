@@ -1,12 +1,17 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  Modal,
+  Pressable,
+  TextInput,
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { useFeedback } from "@/context/FeedbackContext";
 import { inventoryService, FullMovementDetail } from "@/features/inventory/services/inventoryService";
 import { MovementType } from "@/types/database";
 import {
@@ -19,31 +24,68 @@ import {
   ShieldCheck,
   AlertCircle,
   FileCheck2,
+  Ban,
+  AlertTriangle,
+  ExternalLink,
 } from "lucide-react-native";
 import { formatColombiaDate } from "@/utils/dateFormat";
 
 export default function MovementDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { role } = useAuth();
+  const { showToast } = useFeedback();
   const [movement, setMovement] = useState<FullMovementDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadDetail = async () => {
-      if (!id) return;
-      try {
-        setIsLoading(true);
-        const data = await inventoryService.getMovementDetail(id);
-        setMovement(data);
-      } catch (err: any) {
-        setErrorMessage(err?.message || "Error al cargar el detalle del movimiento.");
-      } finally {
-        setIsLoading(false);
-      }
-    };
+  const [cancelModalVisible, setCancelModalVisible] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
 
-    loadDetail();
+  const loadDetail = useCallback(async () => {
+    if (!id) return;
+    try {
+      setIsLoading(true);
+      setErrorMessage(null);
+      const data = await inventoryService.getMovementDetail(id);
+      setMovement(data);
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Error al cargar el detalle del movimiento.");
+    } finally {
+      setIsLoading(false);
+    }
   }, [id]);
+
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
+
+  const handleConfirmCancel = async () => {
+    if (!movement) return;
+    const trimmed = cancelReason.trim();
+    if (trimmed.length < 3) {
+      setCancelError("Indique un motivo obligatorio de al menos 3 caracteres.");
+      return;
+    }
+
+    setCancelError(null);
+    setIsCancelling(true);
+    try {
+      const res = await inventoryService.cancelInventoryMovement(movement.id, trimmed);
+      setCancelModalVisible(false);
+      setCancelReason("");
+      showToast(
+        `Movimiento #${movement.movement_number} anulado (contramovimiento #${res.reversal_movement_number}).`,
+        "success"
+      );
+      await loadDetail();
+    } catch (err: any) {
+      setCancelError(err?.message || "No fue posible anular el movimiento.");
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat("es-CO", {
@@ -144,19 +186,76 @@ export default function MovementDetailScreen() {
 
       {/* Encabezado Inmutable */}
       <View className="bg-white p-5 rounded-2xl border border-brand-border shadow-sm mb-4">
-        <View className="flex-row items-center justify-between mb-3">
-          <Text className="text-2xl font-black text-brand-black">
-            Movimiento #{movement.movement_number}
-          </Text>
+        <View className="flex-row items-center justify-between mb-3 flex-wrap gap-2">
+          <View className="flex-row items-center gap-2">
+            <Text className="text-2xl font-black text-brand-black">
+              Movimiento #{movement.movement_number}
+            </Text>
+            {movement.status === "cancelled" && (
+              <View className="bg-red-100 border border-red-300 px-2.5 py-1 rounded-lg">
+                <Text className="text-red-800 font-black text-[11px] uppercase">
+                  Anulado
+                </Text>
+              </View>
+            )}
+          </View>
           {renderBadge(movement.movement_type)}
         </View>
 
-        <View className="flex-row items-center bg-gray-50 p-2.5 rounded-xl mb-3 border border-gray-100">
-          <ShieldCheck size={16} color="#16A34A" />
-          <Text className="text-gray-700 text-xs ml-2 font-medium">
-            Registro inmutable confirmado por el motor PostgreSQL.
-          </Text>
-        </View>
+        {movement.status === "cancelled" ? (
+          <View className="bg-red-50 border border-red-200 p-3.5 rounded-xl mb-3">
+            <View className="flex-row items-center mb-1">
+              <Ban size={15} color="#DC2626" />
+              <Text className="text-red-800 text-xs font-black ml-1.5 uppercase">
+                Movimiento Anulado
+              </Text>
+            </View>
+            {movement.cancellation_reason ? (
+              <Text className="text-red-700 text-xs mt-1">
+                Motivo: <Text className="font-semibold">{movement.cancellation_reason}</Text>
+              </Text>
+            ) : null}
+            {movement.cancelled_by_name || movement.cancelled_at ? (
+              <Text className="text-red-700 text-[11px] mt-1">
+                {movement.cancelled_by_name ? `Por: ${movement.cancelled_by_name}` : ""}
+                {movement.cancelled_at
+                  ? ` • ${formatColombiaDate(movement.cancelled_at, { withSeconds: true })}`
+                  : ""}
+              </Text>
+            ) : null}
+            {movement.related_movement_id ? (
+              <TouchableOpacity
+                onPress={() => router.push(`/movements/${movement.related_movement_id}`)}
+                className="flex-row items-center mt-2 self-start bg-white border border-red-200 px-3 py-1.5 rounded-lg"
+              >
+                <ExternalLink size={12} color="#B91C1C" />
+                <Text className="text-red-700 font-bold text-xs ml-1.5">
+                  Ver Contramovimiento
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : (
+          <View className="flex-row items-center justify-between bg-gray-50 p-2.5 rounded-xl mb-3 border border-gray-100 flex-wrap gap-2">
+            <View className="flex-row items-center">
+              <ShieldCheck size={16} color="#16A34A" />
+              <Text className="text-gray-700 text-xs ml-2 font-medium">
+                Registro inmutable confirmado por el motor PostgreSQL.
+              </Text>
+            </View>
+            {movement.related_movement_id ? (
+              <TouchableOpacity
+                onPress={() => router.push(`/movements/${movement.related_movement_id}`)}
+                className="flex-row items-center bg-white border border-gray-200 px-2.5 py-1 rounded-lg"
+              >
+                <ExternalLink size={12} color="#121212" />
+                <Text className="text-brand-black font-bold text-[11px] ml-1">
+                  Ver movimiento vinculado
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        )}
 
         <View className="gap-2 pt-2 border-t border-gray-100">
           <View className="flex-row items-center justify-between">
@@ -243,7 +342,98 @@ export default function MovementDetailScreen() {
           </View>
         ))}
       </View>
+
+      {role === "admin" && movement.status !== "cancelled" && (
+        <TouchableOpacity
+          onPress={() => {
+            setCancelReason("");
+            setCancelError(null);
+            setCancelModalVisible(true);
+          }}
+          className="bg-red-600 py-3.5 rounded-xl flex-row items-center justify-center mb-8 shadow-sm"
+        >
+          <Ban size={16} color="#FFFFFF" />
+          <Text className="text-white font-bold text-xs uppercase ml-2">
+            Anular Movimiento
+          </Text>
+        </TouchableOpacity>
+      )}
       </View>
+
+      {/* Modal de Confirmación de Anulación (Solo Admin) */}
+      <Modal
+        visible={cancelModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isCancelling) setCancelModalVisible(false);
+        }}
+      >
+        <Pressable
+          onPress={() => !isCancelling && setCancelModalVisible(false)}
+          className="flex-1 bg-black/50 justify-center items-center p-5"
+        >
+          <Pressable
+            onPress={() => {}}
+            className="w-full max-w-md bg-white rounded-2xl border border-brand-border p-5 shadow-xl"
+          >
+            <View className="flex-row items-center mb-3">
+              <View className="w-10 h-10 rounded-xl bg-red-50 items-center justify-center mr-3">
+                <AlertTriangle size={20} color="#DC2626" />
+              </View>
+              <Text className="text-base font-black text-brand-black flex-1">
+                Anular Movimiento #{movement.movement_number}
+              </Text>
+            </View>
+
+            <Text className="text-xs text-brand-gray leading-relaxed mb-3">
+              Esta acción creará un contramovimiento automático para revertir las existencias
+              y el costo promedio en {movement.warehouse_name}, conservando la trazabilidad histórica.
+            </Text>
+
+            <Text className="text-[11px] font-bold text-brand-black uppercase tracking-wider mb-1.5">
+              Motivo de anulación *
+            </Text>
+            <TextInput
+              value={cancelReason}
+              onChangeText={setCancelReason}
+              placeholder="Ej: Cantidad errónea en factura o traslado duplicado"
+              placeholderTextColor="#9CA3AF"
+              multiline
+              numberOfLines={2}
+              className="border border-brand-border rounded-xl px-3.5 py-2.5 bg-gray-50 text-brand-black text-xs mb-3"
+            />
+
+            {cancelError ? (
+              <View className="bg-red-50 border border-red-200 p-2.5 rounded-xl mb-3">
+                <Text className="text-red-700 text-xs font-medium">{cancelError}</Text>
+              </View>
+            ) : null}
+
+            <View className="flex-row gap-2.5 mt-1">
+              <TouchableOpacity
+                onPress={() => setCancelModalVisible(false)}
+                disabled={isCancelling}
+                className="flex-1 py-3 rounded-xl border border-brand-border bg-gray-50 items-center justify-center"
+              >
+                <Text className="text-xs font-bold text-brand-black">Cancelar</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleConfirmCancel}
+                disabled={isCancelling}
+                className="flex-1 py-3 rounded-xl bg-red-600 items-center justify-center"
+              >
+                {isCancelling ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text className="text-xs font-bold text-white">Confirmar Anulación</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </ScrollView>
   );
 }

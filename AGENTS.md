@@ -21,7 +21,13 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run typecheck (`npx tsc --noEmit`) after edits, and follow the testing cadence rule below.
+
+## Regla de Ejecución de Pruebas (Testing Cadence)
+
+- **NO ejecutar todas las suites de pruebas (`jest --coverage`, `playwright`, `deno test`, etc.) después de cada cambio individual.**
+- Ejecutar todas las suites de pruebas completas **únicamente cuando el usuario pida el comentario del commit** (o solicite explícitamente correr las pruebas).
+- En cambios cotidianos, verificar compilación con `npx tsc --noEmit` (y, si aplica algo puntual, como máximo la comprobación mínima indispensable).
 
 ## Navigation & Routing
 

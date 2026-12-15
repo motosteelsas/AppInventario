@@ -108,9 +108,9 @@ export const userService = {
     return !!data;
   },
 
-  // Consultar logs de auditoría (Admin y Supervisor)
-  async getAuditLogs(): Promise<AuditLogItem[]> {
-    const { data, error } = await supabase
+  // Consultar logs de auditoría (Admin y Supervisor) con paginación real
+  async getAuditLogs(options?: { limit?: number; offset?: number }): Promise<AuditLogItem[]> {
+    let query = supabase
       .from("audit_logs")
       .select(`
         id,
@@ -123,8 +123,16 @@ export const userService = {
         created_at,
         profiles:user_id (full_name)
       `)
-      .order("created_at", { ascending: false })
-      .limit(100);
+      .order("created_at", { ascending: false });
+
+    if (typeof options?.limit === "number") {
+      const offset = Math.max(options.offset ?? 0, 0);
+      query = query.range(offset, offset + Math.max(options.limit, 1) - 1);
+    } else {
+      query = query.limit(100);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       console.error("Error al obtener logs de auditoría:", error);
