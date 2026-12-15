@@ -1,4 +1,7 @@
-import { formatColombiaDate } from "@/utils/dateFormat";
+import {
+  formatColombiaDate,
+  getColombiaDateRangeBounds,
+} from "@/utils/dateFormat";
 
 describe("formatColombiaDate (Zona horaria America/Bogota)", () => {
   it("convierte correctamente un timestamp UTC a hora de Colombia (UTC-5)", () => {
@@ -45,5 +48,42 @@ describe("formatColombiaDate (Zona horaria America/Bogota)", () => {
     ).toBe("05/12/2026 10:39:07");
 
     spy.mockRestore();
+  });
+});
+
+describe("getColombiaDateRangeBounds (Filtros de fecha UTC-5)", () => {
+  // 2026-12-10T02:00:00Z = 2026-12-09 21:00 en Colombia
+  const referenceNow = new Date("2026-12-10T02:00:00.000Z");
+
+  it("retorna objeto vacío cuando el preset es all", () => {
+    expect(getColombiaDateRangeBounds("all", undefined, undefined, referenceNow)).toEqual({});
+  });
+
+  it("calcula el día calendario correcto de Colombia para today", () => {
+    const res = getColombiaDateRangeBounds("today", undefined, undefined, referenceNow);
+    expect(res).toEqual({
+      startDate: "2026-12-09T05:00:00.000Z",
+      endDate: "2026-12-10T04:59:59.999Z",
+    });
+  });
+
+  it("calcula inicio de mes y últimos 7 días en hora Colombia", () => {
+    expect(getColombiaDateRangeBounds("month", undefined, undefined, referenceNow)).toEqual({
+      startDate: "2026-12-01T05:00:00.000Z",
+      endDate: "2026-12-10T04:59:59.999Z",
+    });
+    expect(getColombiaDateRangeBounds("7d", undefined, undefined, referenceNow)).toEqual({
+      startDate: "2026-12-03T05:00:00.000Z",
+      endDate: "2026-12-10T04:59:59.999Z",
+    });
+  });
+
+  it("soporta fechas personalizadas válidas YYYY-MM-DD", () => {
+    expect(
+      getColombiaDateRangeBounds("custom", "2026-12-01", "2026-12-05", referenceNow)
+    ).toEqual({
+      startDate: "2026-12-01T05:00:00.000Z",
+      endDate: "2026-12-06T04:59:59.999Z",
+    });
   });
 });

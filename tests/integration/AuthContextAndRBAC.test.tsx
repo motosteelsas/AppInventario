@@ -23,12 +23,25 @@ jest.mock("@/components/WebHeader", () => ({
   WebHeader: () => null,
 }));
 
+jest.mock("@/lib/storage", () => ({
+  LargeSecureStore: {
+    getItem: jest.fn().mockResolvedValue(null),
+    setItem: jest.fn().mockResolvedValue(undefined),
+    removeItem: jest.fn().mockResolvedValue(undefined),
+  },
+}));
+
 import React from "react";
 import { Text, View } from "react-native";
 import { render, waitFor, act } from "@testing-library/react-native";
 import { router, useSegments } from "expo-router";
 import { supabase } from "@/lib/supabase";
-import { AuthProvider, useAuth } from "@/features/auth/context/AuthContext";
+import { LargeSecureStore } from "@/lib/storage";
+import {
+  AuthProvider,
+  AUTH_BOOTSTRAP_TIMEOUT_MS,
+  useAuth,
+} from "@/features/auth/context/AuthContext";
 import RootLayout from "@app/_layout";
 
 function AuthConsumerSpy({ onState }: { onState: (ctx: ReturnType<typeof useAuth>) => void }) {
@@ -228,5 +241,74 @@ describe("Integración Etapa 5: AuthContext + NavigationGate RBAC", () => {
     expect(latestCtx.session).toBeNull();
     expect(latestCtx.profile).toBeNull();
     expect(latestCtx.role).toBeNull();
+  });
+
+  it("desbloquea isLoading si getSession falla en vez de quedar colgado en cargando", async () => {
+    const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    (supabase.auth.getSession as jest.Mock).mockRejectedValueOnce(
+      new Error("Network error")
+    );
+
+    let latestCtx!: ReturnType<typeof useAuth>;
+    await render(
+      <AuthProvider>
+        <AuthConsumerSpy
+          onState={(c) => {
+            latestCtx = c;
+          }}
+        />
+      </AuthProvider>
+    );
+
+    await waitFor(() => expect(latestCtx.isLoading).toBe(false));
+    expect(latestCtx.session).toBeNull();
+    consoleSpy.mockRestore();
+  });
+
+  it("hidrata inmediatamente desde perfil cacheado y evita peticiones duplicadas simultáneas", async () => {
+    (LargeSecureStore.getItem as jest.Mock).mockResolvedValueOnce(
+      JSON.stringify({
+        userId: "u-cached",
+        profile: {
+          id: "u-cached",
+          email: "cached@motosteel.com",
+          full_name: "Admin Cache",
+          role: "admin",
+          is_active: true,
+          created_at: "2026-12-05T15:00:00Z",
+        },
+      })
+    );
+    (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
+      data: { session: { access_token: "jwt-cache", user: { id: "u-cached" } } },
+    });
+
+    // Revalidación en segundo plano que confirma el perfil activo
+    mockProfileFetch({
+      id: "u-cached",
+      email: "cached@motosteel.com",
+      full_name: "Admin Cache",
+      role: "admin",
+      is_active: true,
+      created_at: "2026-12-05T15:00:00Z",
+    });
+
+    let latestCtx!: ReturnType<typeof useAuth>;
+    await render(
+      <AuthProvider>
+        <AuthConsumerSpy
+          onState={(c) => {
+            latestCtx = c;
+          }}
+        />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(latestCtx.isLoading).toBe(false);
+      expect(latestCtx.role).toBe("admin");
+    });
+    expect(supabase.from).toHaveBeenCalledTimes(1);
+    expect(AUTH_BOOTSTRAP_TIMEOUT_MS).toBeGreaterThan(0);
   });
 });

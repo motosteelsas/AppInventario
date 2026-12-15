@@ -13,7 +13,9 @@ test.describe("Flujos E2E Web: Autenticación, Persistencia y Cierre de Sesión"
 
     await loginAs(page, E2E_CONFIG.adminEmail, "WRONG_PASS");
 
-    await expect(page.getByText(/Invalid login credentials/i)).toBeVisible();
+    await expect(
+      page.getByText("Credenciales inválidas. Verifique su correo y contraseña.")
+    ).toBeVisible();
   });
 
   test("2. Inicio de sesión exitoso, persistencia tras recargar y cierre de sesión", async ({

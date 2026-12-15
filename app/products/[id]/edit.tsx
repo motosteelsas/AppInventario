@@ -12,12 +12,16 @@ import {
 import { useLocalSearchParams, router } from "expo-router";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { productService } from "@/features/products/services/productService";
+import { useFeedback } from "@/context/FeedbackContext";
 import { Edit3, AlertCircle, ArrowLeft, ShieldAlert, Tag, Layers } from "lucide-react-native";
 
 export default function EditProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useAuth();
+  const { showToast } = useFeedback();
   const [name, setName] = useState("");
+  const [brand, setBrand] = useState("");
+  const [motorcycleReference, setMotorcycleReference] = useState("");
   const [variant, setVariant] = useState("");
   const [salePrice, setSalePrice] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -40,6 +44,8 @@ export default function EditProductScreen() {
         const prod = await productService.getProductById(id);
         if (prod) {
           setName(prod.name);
+          setBrand(prod.brand || "");
+          setMotorcycleReference(prod.motorcycle_reference || "");
           setVariant(prod.variant || "");
           setSalePrice(prod.sale_price ? String(prod.sale_price) : "0");
         }
@@ -73,8 +79,11 @@ export default function EditProductScreen() {
         name,
         undefined,
         parsedSalePrice,
-        variant
+        variant,
+        brand,
+        motorcycleReference
       );
+      showToast("Producto actualizado correctamente.", "success");
       router.back();
     } catch (err: any) {
       setErrorMessage(
@@ -170,6 +179,35 @@ export default function EditProductScreen() {
               placeholderTextColor="#9CA3AF"
               className="border border-brand-border rounded-xl px-4 py-3 bg-gray-50 text-brand-black text-sm focus:border-brand-black"
             />
+          </View>
+
+          {/* Campos Marca y Referencia de Moto */}
+          <View className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <View>
+              <Text className="text-xs font-bold text-brand-black uppercase tracking-wider mb-2">
+                Marca de la Moto (Opcional)
+              </Text>
+              <TextInput
+                value={brand}
+                onChangeText={setBrand}
+                placeholder="Ej: Yamaha, Bajaj, Universal..."
+                placeholderTextColor="#9CA3AF"
+                className="border border-brand-border rounded-xl px-4 py-3 bg-gray-50 text-brand-black text-sm focus:border-brand-black"
+              />
+            </View>
+
+            <View>
+              <Text className="text-xs font-bold text-brand-black uppercase tracking-wider mb-2">
+                Referencia de la Moto (Opcional)
+              </Text>
+              <TextInput
+                value={motorcycleReference}
+                onChangeText={setMotorcycleReference}
+                placeholder="Ej: Pulsar NS 200, FZ 2.0..."
+                placeholderTextColor="#9CA3AF"
+                className="border border-brand-border rounded-xl px-4 py-3 bg-gray-50 text-brand-black text-sm focus:border-brand-black"
+              />
+            </View>
           </View>
 
           {/* Campo Variación */}

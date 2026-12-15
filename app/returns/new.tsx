@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,6 +20,9 @@ import {
   returnService,
 } from "@/features/returns/services/returnService";
 import { SelectDropdown } from "@/components/SelectDropdown";
+import { CatalogPicker } from "@/components/CatalogPicker";
+import { consolidateProductsById } from "@/components/InventoryFiltersPanel";
+import { useFeedback } from "@/context/FeedbackContext";
 import { ReturnCondition, ReturnOwner, ReturnPlatform } from "@/types/database";
 import {
   AlertTriangle,
@@ -49,6 +51,7 @@ const SUGGESTED_REASONS = [
 
 export default function NewReturnScreen() {
   const { role } = useAuth();
+  const { showToast } = useFeedback();
   const canRegister = role === "admin" || role === "warehouse";
 
   const [warehouseId, setWarehouseId] = useState("");
@@ -85,7 +88,7 @@ export default function NewReturnScreen() {
           setWarehouseId(wh.id);
           setWarehouseName(wh.name);
         }
-        setCatalog(products);
+        setCatalog(consolidateProductsById(products));
       } catch (err: any) {
         setErrorMessage(err?.message || "Error al cargar catálogo para devolución.");
       } finally {
@@ -114,7 +117,7 @@ export default function NewReturnScreen() {
 
   const handleAddItem = (product: ProductInventoryItem) => {
     if (selectedItems.some((it) => it.product_id === product.product_id)) {
-      Alert.alert("Aviso", "Este producto ya está incluido en la devolución.");
+      setErrorMessage("Este producto ya está incluido en la devolución.");
       return;
     }
 
@@ -186,6 +189,7 @@ export default function NewReturnScreen() {
         notes,
         items: parsedItems,
       });
+      showToast(`Devolución (${owner}) registrada correctamente.`, "success");
       router.back();
     } catch (err: any) {
       setErrorMessage(err?.message || "No se pudo registrar la devolución.");
@@ -435,34 +439,7 @@ export default function NewReturnScreen() {
           </View>
 
           {activePicker ? (
-            <View className="p-3 bg-gray-50 border border-brand-border rounded-xl mb-4">
-              <Text className="text-xs font-bold text-brand-black mb-2 uppercase">
-                Seleccione un producto del catálogo:
-              </Text>
-              {catalog.map((prod) => (
-                <TouchableOpacity
-                  key={prod.product_id}
-                  onPress={() => handleAddItem(prod)}
-                  className="py-2.5 px-3 bg-white rounded-lg border border-gray-200 mb-1.5 flex-row items-center justify-between"
-                >
-                  <View className="flex-1 mr-2">
-                    <View className="flex-row items-center flex-wrap gap-1.5">
-                      <Text className="text-brand-black font-semibold text-xs">
-                        {prod.product_name}
-                      </Text>
-                      {prod.product_variant ? (
-                        <View className="px-1.5 py-0.5 rounded bg-brand-black">
-                          <Text className="text-brand-gold font-bold text-[10px]">
-                            {prod.product_variant}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-                  <Plus size={16} color="#A16207" />
-                </TouchableOpacity>
-              ))}
-            </View>
+            <CatalogPicker catalog={catalog} onSelect={handleAddItem} />
           ) : null}
 
           {selectedItems.length === 0 ? (

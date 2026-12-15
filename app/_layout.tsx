@@ -7,9 +7,11 @@ import { AuthProvider, useAuth } from "@/features/auth/context/AuthContext";
 import { View, ActivityIndicator, Text, Image } from "react-native";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { WebHeader } from "@/components/WebHeader";
+import { MobileNavBar } from "@/components/MobileNavBar";
+import { FeedbackProvider } from "@/context/FeedbackContext";
 
 function NavigationGate({ children }: { children: React.ReactNode }) {
-  const { session, profile, role, isLoading } = useAuth();
+  const { session, profile, role, isLoading, isPasswordRecovery } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -17,13 +19,22 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
     if (isLoading) return;
 
     const inAuthGroup = segments[0] === "(auth)";
+    const isResetPasswordRoute =
+      segments[0] === "reset-password" || segments[1] === "reset-password";
+
+    if (isPasswordRecovery) {
+      if (!isResetPasswordRoute) {
+        router.replace("/(auth)/reset-password");
+      }
+      return;
+    }
 
     if (!session || !profile || !profile.is_active) {
       if (!inAuthGroup) {
         router.replace("/(auth)/login");
       }
     } else {
-      if (inAuthGroup || segments[0] === undefined) {
+      if ((inAuthGroup && !isResetPasswordRoute) || segments[0] === undefined) {
         if (role === "admin") {
           router.replace("/(admin)");
         } else if (role === "supervisor") {
@@ -40,7 +51,7 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
         }
       }
     }
-  }, [session, profile, role, isLoading, segments]);
+  }, [session, profile, role, isLoading, isPasswordRecovery, segments]);
 
   if (isLoading) {
     return (
@@ -72,30 +83,33 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StatusBar style="light" />
-        <View className="flex-1 w-full bg-brand-surface">
-          <WebHeader />
-          <NavigationGate>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: "#F9FAFB" },
-              }}
-            >
-              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              <Stack.Screen name="(admin)" options={{ headerShown: false }} />
-              <Stack.Screen name="(supervisor)" options={{ headerShown: false }} />
-              <Stack.Screen name="(warehouse)" options={{ headerShown: false }} />
-              <Stack.Screen name="index" options={{ headerShown: false }} />
-              <Stack.Screen name="products" options={{ headerShown: false }} />
-              <Stack.Screen name="inventory" options={{ headerShown: false }} />
-              <Stack.Screen name="movements" options={{ headerShown: false }} />
-              <Stack.Screen name="returns" options={{ headerShown: false }} />
-              <Stack.Screen name="reports" options={{ headerShown: false }} />
-              <Stack.Screen name="users" options={{ headerShown: false }} />
-            </Stack>
-          </NavigationGate>
-        </View>
+        <FeedbackProvider>
+          <StatusBar style="light" />
+          <View className="flex-1 w-full bg-brand-surface">
+            <WebHeader />
+            <NavigationGate>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: "#F9FAFB" },
+                }}
+              >
+                <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+                <Stack.Screen name="(admin)" options={{ headerShown: false }} />
+                <Stack.Screen name="(supervisor)" options={{ headerShown: false }} />
+                <Stack.Screen name="(warehouse)" options={{ headerShown: false }} />
+                <Stack.Screen name="index" options={{ headerShown: false }} />
+                <Stack.Screen name="products" options={{ headerShown: false }} />
+                <Stack.Screen name="inventory" options={{ headerShown: false }} />
+                <Stack.Screen name="movements" options={{ headerShown: false }} />
+                <Stack.Screen name="returns" options={{ headerShown: false }} />
+                <Stack.Screen name="reports" options={{ headerShown: false }} />
+                <Stack.Screen name="users" options={{ headerShown: false }} />
+              </Stack>
+            </NavigationGate>
+            <MobileNavBar />
+          </View>
+        </FeedbackProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

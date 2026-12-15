@@ -332,6 +332,8 @@ describe("Módulo de Devoluciones (Listado, Registro y Detalle)", () => {
       });
 
       await fireEvent.press(getByText("Marcar Entregada a Jhon"));
+      await waitFor(() => expect(getByText("Confirmar Cambio de Estado")).toBeTruthy());
+      await fireEvent.press(getByText("Confirmar"));
 
       await waitFor(() => {
         expect(returnService.updateReturnStatus).toHaveBeenCalledWith(

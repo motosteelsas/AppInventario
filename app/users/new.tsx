@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
@@ -14,10 +13,12 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 import { userService } from "@/features/users/services/userService";
 import { UserRole } from "@/types/database";
 import { router } from "expo-router";
+import { useFeedback } from "@/context/FeedbackContext";
 import { ArrowLeft, UserPlus, ShieldAlert, CheckCircle2 } from "lucide-react-native";
 
 export default function NewUserScreen() {
   const { role: currentRole } = useAuth();
+  const { showToast } = useFeedback();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,11 +58,11 @@ export default function NewUserScreen() {
         role: selectedRole,
       });
 
-      Alert.alert(
-        "Usuario Creado",
-        `El usuario ${fullName} ha sido registrado exitosamente con el rol ${selectedRole.toUpperCase()}.`,
-        [{ text: "Aceptar", onPress: () => router.back() }]
+      showToast(
+        `Usuario ${fullName.trim()} creado con rol ${selectedRole.toUpperCase()}.`,
+        "success"
       );
+      router.back();
     } catch (err: any) {
       setErrorMessage(err?.message || "Ocurrió un error al crear el usuario.");
     } finally {

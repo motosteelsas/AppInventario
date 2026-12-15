@@ -41,14 +41,14 @@ describe("authService y userService", () => {
       });
     });
 
-    it("lanza error si las credenciales son inválidas", async () => {
+    it("lanza error traducido al español si las credenciales son inválidas", async () => {
       (supabase.auth.signInWithPassword as jest.Mock).mockResolvedValueOnce({
         data: null,
         error: new Error("Invalid login credentials"),
       });
 
       await expect(authService.signIn("bad@test.com", "wrong")).rejects.toThrow(
-        "Invalid login credentials"
+        "Credenciales inválidas. Verifique su correo y contraseña."
       );
     });
 
@@ -135,6 +135,18 @@ describe("authService y userService", () => {
       expect(supabase.rpc).toHaveBeenNthCalledWith(2, "deactivate_user", {
         p_user_id: "u-2",
       });
+    });
+
+    it("pagina audit_logs usando range cuando se indica limit y offset", async () => {
+      const rangeMock = jest.fn().mockResolvedValueOnce({ data: [], error: null });
+      const orderMock = jest.fn().mockReturnValueOnce({ range: rangeMock });
+      const selectMock = jest.fn().mockReturnValueOnce({ order: orderMock });
+      (supabase.from as jest.Mock).mockReturnValueOnce({ select: selectMock });
+
+      await userService.getAuditLogs({ limit: 30, offset: 30 });
+
+      expect(supabase.from).toHaveBeenCalledWith("audit_logs");
+      expect(rangeMock).toHaveBeenCalledWith(30, 59);
     });
   });
 });

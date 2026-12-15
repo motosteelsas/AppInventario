@@ -11,6 +11,7 @@ import {
   Image,
 } from "react-native";
 import { supabase } from "@/lib/supabase";
+import { translateAuthError } from "@/utils/authError";
 import { router } from "expo-router";
 import { ShieldAlert, Mail, Lock, User, UserPlus, ArrowLeft, CheckCircle2 } from "lucide-react-native";
 
@@ -77,7 +78,7 @@ export default function RegisterScreen() {
       }
     } catch (error: any) {
       setErrorMessage(
-        error?.message || "Ocurrió un error al registrar la cuenta."
+        translateAuthError(error, "Ocurrió un error al registrar la cuenta.")
       );
     } finally {
       setIsSubmitting(false);

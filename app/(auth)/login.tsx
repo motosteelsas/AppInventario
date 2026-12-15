@@ -11,13 +11,15 @@ import {
   Image,
 } from "react-native";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { translateAuthError } from "@/utils/authError";
 import { router } from "expo-router";
-import { ShieldAlert, Mail, Lock, LogIn } from "lucide-react-native";
+import { ShieldAlert, Mail, Lock, LogIn, Eye, EyeOff } from "lucide-react-native";
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -33,10 +35,12 @@ export default function LoginScreen() {
       await signIn(email, password);
       // La redirección ocurrirá automáticamente por el AuthProvider y RootLayout
     } catch (error: any) {
-      const msg =
-        error?.message ||
-        "Credenciales inválidas. Verifique su correo y contraseña.";
-      setErrorMessage(msg);
+      setErrorMessage(
+        translateAuthError(
+          error,
+          "Credenciales inválidas. Verifique su correo y contraseña."
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -120,9 +124,26 @@ export default function LoginScreen() {
                 onChangeText={setPassword}
                 placeholder="••••••••"
                 placeholderTextColor="#9CA3AF"
-                secureTextEntry
+                secureTextEntry={!showPassword}
+                autoComplete="current-password"
                 className="flex-1 ml-2 text-brand-black text-sm"
               />
+              <TouchableOpacity
+                onPress={() => setShowPassword((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                }
+                testID="toggle-password-visibility"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                className="ml-2 p-1 cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff size={18} color="#6B7280" />
+                ) : (
+                  <Eye size={18} color="#6B7280" />
+                )}
+              </TouchableOpacity>
             </View>
           </View>
 

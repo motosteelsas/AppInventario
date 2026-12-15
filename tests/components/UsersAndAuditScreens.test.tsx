@@ -15,7 +15,6 @@ jest.mock("@/features/users/services/userService", () => ({
 }));
 
 import React from "react";
-import { Alert } from "react-native";
 import { render, fireEvent, waitFor } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/features/auth/context/AuthContext";
@@ -96,7 +95,6 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
     it("valida campos obligatorios, longitud de contraseña y crea usuario como Admin", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "admin" });
       (userService.createUser as jest.Mock).mockResolvedValueOnce({ id: "u-new" });
-      const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
       const { getByPlaceholderText, getByText } = await render(<NewUserScreen />);
 
@@ -139,14 +137,8 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
           password: "ClaveSegura123",
           role: "supervisor",
         });
-        expect(alertSpy).toHaveBeenCalledWith(
-          "Usuario Creado",
-          expect.stringContaining("SUPERVISOR"),
-          expect.any(Array)
-        );
+        expect(router.back).toHaveBeenCalled();
       });
-
-      alertSpy.mockRestore();
     });
   });
 
@@ -226,15 +218,6 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
       (userService.updateUserRole as jest.Mock).mockResolvedValueOnce(true);
       (userService.deactivateUser as jest.Mock).mockResolvedValueOnce(true);
 
-      const alertSpy = jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _msg, buttons) => {
-          const confirmBtn = buttons?.find(
-            (b) => b.text === "Confirmar" || b.text === "Desactivar"
-          );
-          confirmBtn?.onPress?.();
-        });
-
       const { getByText } = await render(<UserDetailScreen />);
 
       await waitFor(() => {
@@ -243,6 +226,9 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
       });
 
       await fireEvent.press(getByText("Supervisor"));
+      await waitFor(() => expect(getByText("Confirmar Cambio de Rol")).toBeTruthy());
+      await fireEvent.press(getByText("Confirmar"));
+
       await waitFor(() => {
         expect(userService.updateUserRole).toHaveBeenCalledWith(
           "u-target",
@@ -251,11 +237,14 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
       });
 
       await fireEvent.press(getByText("Desactivar Cuenta de Usuario"));
+      await waitFor(() =>
+        expect(getByText("Confirmar Desactivación de Cuenta")).toBeTruthy()
+      );
+      await fireEvent.press(getByText("Desactivar"));
+
       await waitFor(() => {
         expect(userService.deactivateUser).toHaveBeenCalledWith("u-target");
       });
-
-      alertSpy.mockRestore();
     });
   });
 

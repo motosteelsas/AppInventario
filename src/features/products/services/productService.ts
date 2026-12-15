@@ -4,6 +4,8 @@ export interface ProductInventoryItem {
   product_id: string;
   product_name: string;
   product_variant: string | null;
+  product_brand?: string | null;
+  motorcycle_reference?: string | null;
   product_description: string | null;
   sale_price: number;
   warehouse_id: string;
@@ -18,6 +20,8 @@ export interface ProductDetail {
   id: string;
   name: string;
   variant: string | null;
+  brand?: string | null;
+  motorcycle_reference?: string | null;
   description: string | null;
   sale_price: number;
   is_active: boolean;
@@ -32,15 +36,93 @@ export interface ProductVariantInput {
   initial_quantity: number;
 }
 
+export type InventoryVariantFilter = "all" | "simple" | "variant";
+
+export type InventorySortOption =
+  | "name_asc"
+  | "name_desc"
+  | "stock_asc"
+  | "stock_desc"
+  | "cost_asc"
+  | "cost_desc"
+  | "sale_price_asc"
+  | "sale_price_desc";
+
+export interface ProductInventoryQueryOptions {
+  warehouseId?: string | null;
+  limit?: number;
+  offset?: number;
+  brand?: string | null;
+  motorcycleReference?: string | null;
+  variantMode?: InventoryVariantFilter;
+  sortBy?: InventorySortOption;
+}
+
 export const productService = {
-  // Obtener lista de productos con inventario y búsqueda por nombre
-  async getProductsWithInventory(search?: string): Promise<ProductInventoryItem[]> {
-    const { data, error } = await supabase.rpc("get_inventory", {
-      p_warehouse_id: null,
-      p_search: search && search.trim() !== "" ? search.trim() : null,
-    });
+  // Obtener lista de productos con inventario, filtros y ordenamiento (paginación opcional)
+  async getProductsWithInventory(
+    search?: string,
+    options?: ProductInventoryQueryOptions
+  ): Promise<ProductInventoryItem[]> {
+    const cleanSearch = search && search.trim() !== "" ? search.trim() : null;
+    const params: {
+      p_warehouse_id: string | null;
+      p_search: string | null;
+      p_limit?: number | null;
+      p_offset?: number;
+      p_brand?: string | null;
+      p_motorcycle_reference?: string | null;
+      p_variant_mode?: InventoryVariantFilter;
+      p_sort_by?: InventorySortOption;
+    } = {
+      p_warehouse_id: options?.warehouseId ?? null,
+      p_search: cleanSearch,
+    };
+
+    if (typeof options?.limit === "number") {
+      params.p_limit = options.limit;
+      params.p_offset = options.offset ?? 0;
+    }
+    if (options?.brand !== undefined) {
+      params.p_brand = options.brand && options.brand.trim() !== "" ? options.brand.trim() : null;
+    }
+    if (options?.motorcycleReference !== undefined) {
+      params.p_motorcycle_reference =
+        options.motorcycleReference && options.motorcycleReference.trim() !== ""
+          ? options.motorcycleReference.trim()
+          : null;
+    }
+    if (options?.variantMode && options.variantMode !== "all") {
+      params.p_variant_mode = options.variantMode;
+    }
+    if (options?.sortBy && options.sortBy !== "name_asc") {
+      params.p_sort_by = options.sortBy;
+    }
+
+    const { data, error } = await supabase.rpc("get_inventory", params);
 
     if (error) {
+      // Si PostgREST aún tiene cacheada la firma anterior de get_inventory (PGRST202),
+      // reintentar con los parámetros base para que el filtrado/orden local siga operando sin fallo.
+      const hasExtendedArgs =
+        params.p_brand !== undefined ||
+        params.p_motorcycle_reference !== undefined ||
+        params.p_variant_mode !== undefined ||
+        params.p_sort_by !== undefined;
+
+      if (error.code === "PGRST202" && hasExtendedArgs) {
+        const { data: fallbackData, error: fallbackError } = await supabase.rpc(
+          "get_inventory",
+          {
+            p_warehouse_id: params.p_warehouse_id,
+            p_search: params.p_search,
+          }
+        );
+        if (!fallbackError) {
+          return (fallbackData || []) as ProductInventoryItem[];
+        }
+      }
+
       console.error("Error al obtener inventario de productos:", error);
       throw error;
     }
@@ -69,7 +151,9 @@ export const productService = {
     salePrice?: number,
     initialCost?: number,
     initialQuantity?: number,
-    variant?: string
+    variant?: string,
+    brand?: string,
+    motorcycleReference?: string
   ) {
     const { data, error } = await supabase.rpc("create_product", {
       p_name: name.trim(),
@@ -78,6 +162,11 @@ export const productService = {
       p_initial_cost: initialCost || 0,
       p_initial_quantity: initialQuantity || 0,
       p_variant: variant && variant.trim() !== "" ? variant.trim() : null,
+      p_brand: brand && brand.trim() !== "" ? brand.trim() : null,
+      p_motorcycle_reference:
+        motorcycleReference && motorcycleReference.trim() !== ""
+          ? motorcycleReference.trim()
+          : null,
     });
 
     if (error) {
@@ -88,7 +177,12 @@ export const productService = {
   },
 
   // Crear producto con múltiples variaciones en una sola transacción atómica
-  async createProductWithVariants(name: string, variants: ProductVariantInput[]) {
+  async createProductWithVariants(
+    name: string,
+    variants: ProductVariantInput[],
+    brand?: string,
+    motorcycleReference?: string
+  ) {
     const { data, error } = await supabase.rpc("create_product_with_variants", {
       p_name: name.trim(),
       p_variants: variants.map((v) => ({
@@ -97,6 +191,11 @@ export const productService = {
         sale_price: v.sale_price || 0,
         initial_quantity: v.initial_quantity || 0,
       })),
+      p_brand: brand && brand.trim() !== "" ? brand.trim() : null,
+      p_motorcycle_reference:
+        motorcycleReference && motorcycleReference.trim() !== ""
+          ? motorcycleReference.trim()
+          : null,
     });
 
     if (error) {
@@ -112,7 +211,9 @@ export const productService = {
     name: string,
     description?: string,
     salePrice?: number,
-    variant?: string
+    variant?: string,
+    brand?: string,
+    motorcycleReference?: string
   ) {
     const { data, error } = await supabase.rpc("update_product", {
       p_id: id,
@@ -120,6 +221,11 @@ export const productService = {
       p_description: description && description.trim() !== "" ? description.trim() : null,
       p_sale_price: salePrice || 0,
       p_variant: variant && variant.trim() !== "" ? variant.trim() : null,
+      p_brand: brand && brand.trim() !== "" ? brand.trim() : null,
+      p_motorcycle_reference:
+        motorcycleReference && motorcycleReference.trim() !== ""
+          ? motorcycleReference.trim()
+          : null,
     });
 
     if (error) {

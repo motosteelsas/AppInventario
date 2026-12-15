@@ -80,6 +80,8 @@ export interface Database {
           id: string;
           name: string;
           variant: string | null;
+          brand: string | null;
+          motorcycle_reference: string | null;
           description: string | null;
           sale_price: number;
           is_active: boolean;
@@ -90,6 +92,8 @@ export interface Database {
           id?: string;
           name: string;
           variant?: string | null;
+          brand?: string | null;
+          motorcycle_reference?: string | null;
           description?: string | null;
           sale_price?: number;
           is_active?: boolean;
@@ -100,6 +104,8 @@ export interface Database {
           id?: string;
           name?: string;
           variant?: string | null;
+          brand?: string | null;
+          motorcycle_reference?: string | null;
           description?: string | null;
           sale_price?: number;
           is_active?: boolean;
@@ -144,6 +150,10 @@ export interface Database {
           notes: string | null;
           idempotency_key: string | null;
           status: MovementStatus;
+          cancelled_by: string | null;
+          cancelled_at: string | null;
+          cancellation_reason: string | null;
+          related_movement_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -156,6 +166,10 @@ export interface Database {
           notes?: string | null;
           idempotency_key?: string | null;
           status?: MovementStatus;
+          cancelled_by?: string | null;
+          cancelled_at?: string | null;
+          cancellation_reason?: string | null;
+          related_movement_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -168,6 +182,10 @@ export interface Database {
           notes?: string | null;
           idempotency_key?: string | null;
           status?: MovementStatus;
+          cancelled_by?: string | null;
+          cancelled_at?: string | null;
+          cancellation_reason?: string | null;
+          related_movement_id?: string | null;
           created_at?: string;
         };
       };
@@ -299,30 +317,40 @@ export interface Database {
         Args: {
           p_name: string;
           p_description?: string | null;
+          p_sale_price?: number;
+          p_initial_cost?: number;
+          p_initial_quantity?: number;
+          p_variant?: string | null;
+          p_brand?: string | null;
+          p_motorcycle_reference?: string | null;
         };
-        Returns: {
-          id: string;
-          name: string;
-          description: string | null;
-          is_active: boolean;
-          created_at: string;
-          updated_at: string;
+        Returns: Database["public"]["Tables"]["products"]["Row"];
+      };
+      create_product_with_variants: {
+        Args: {
+          p_name: string;
+          p_variants: Array<{
+            variant: string;
+            initial_cost: number;
+            sale_price: number;
+            initial_quantity: number;
+          }>;
+          p_brand?: string | null;
+          p_motorcycle_reference?: string | null;
         };
+        Returns: Array<Database["public"]["Tables"]["products"]["Row"]>;
       };
       update_product: {
         Args: {
           p_id: string;
           p_name: string;
           p_description?: string | null;
+          p_sale_price?: number;
+          p_variant?: string | null;
+          p_brand?: string | null;
+          p_motorcycle_reference?: string | null;
         };
-        Returns: {
-          id: string;
-          name: string;
-          description: string | null;
-          is_active: boolean;
-          created_at: string;
-          updated_at: string;
-        };
+        Returns: Database["public"]["Tables"]["products"]["Row"];
       };
       delete_product: {
         Args: {
@@ -352,11 +380,21 @@ export interface Database {
         Args: {
           p_warehouse_id?: string | null;
           p_search?: string | null;
+          p_limit?: number | null;
+          p_offset?: number;
+          p_brand?: string | null;
+          p_motorcycle_reference?: string | null;
+          p_variant_mode?: string;
+          p_sort_by?: string;
         };
         Returns: Array<{
           product_id: string;
           product_name: string;
+          product_variant: string | null;
+          product_brand: string | null;
+          motorcycle_reference: string | null;
           product_description: string | null;
+          sale_price: number;
           warehouse_id: string;
           warehouse_name: string;
           quantity: number;
@@ -364,6 +402,46 @@ export interface Database {
           total_value: number;
           updated_at: string;
         }>;
+      };
+      cancel_inventory_movement: {
+        Args: {
+          p_movement_id: string;
+          p_reason: string;
+        };
+        Returns: {
+          cancelled_movement_id: string;
+          cancelled_movement_number: number;
+          reversal_movement_id: string;
+          reversal_movement_number: number;
+          status: string;
+        };
+      };
+      transfer_inventory: {
+        Args: {
+          p_from_warehouse_id: string;
+          p_to_warehouse_id: string;
+          p_reference?: string | null;
+          p_notes?: string | null;
+          p_idempotency_key?: string | null;
+          p_items?: Array<{
+            product_id: string;
+            quantity: number;
+          }>;
+        };
+        Returns: {
+          out_movement_id: string;
+          out_movement_number: number;
+          in_movement_id: string;
+          in_movement_number?: number;
+          is_duplicate: boolean;
+        };
+      };
+      create_warehouse: {
+        Args: {
+          p_name: string;
+          p_description?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["warehouses"]["Row"];
       };
       get_inventory_summary: {
         Args: {

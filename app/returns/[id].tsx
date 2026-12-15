@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -17,6 +16,8 @@ import {
 } from "@/features/returns/components/ReturnBadges";
 import { ReturnStatus } from "@/types/database";
 import { formatColombiaDate } from "@/utils/dateFormat";
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { useFeedback } from "@/context/FeedbackContext";
 import {
   AlertCircle,
   ArrowLeft,
@@ -31,10 +32,13 @@ import {
 export default function ReturnDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useAuth();
+  const { showToast } = useFeedback();
   const [returnRecord, setReturnRecord] = useState<ReturnRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<ReturnStatus | null>(null);
 
   const canManage = role === "admin" || role === "warehouse";
 
@@ -56,14 +60,20 @@ export default function ReturnDetailScreen() {
     loadDetail();
   }, [id]);
 
-  const handleStatusUpdate = async (newStatus: ReturnStatus) => {
-    if (!returnRecord) return;
+  const confirmStatusUpdate = async () => {
+    if (!returnRecord || !pendingStatus) return;
     try {
       setIsUpdating(true);
-      await returnService.updateReturnStatus(returnRecord.id, newStatus);
+      setActionError(null);
+      await returnService.updateReturnStatus(returnRecord.id, pendingStatus);
+      showToast("Estado de la devolución actualizado.", "success");
+      setPendingStatus(null);
       await loadDetail();
     } catch (err: any) {
-      Alert.alert("Error", err?.message || "No se pudo actualizar el estado.");
+      const msg = err?.message || "No se pudo actualizar el estado.";
+      setActionError(msg);
+      showToast(msg, "error");
+      setPendingStatus(null);
     } finally {
       setIsUpdating(false);
     }
@@ -223,11 +233,16 @@ export default function ReturnDetailScreen() {
             <Text className="text-sm font-black text-brand-black uppercase tracking-wider mb-3">
               Seguimiento y Cierre
             </Text>
+            {actionError ? (
+              <View className="bg-red-50 border border-red-200 p-3 rounded-xl mb-3">
+                <Text className="text-red-700 text-xs font-medium">{actionError}</Text>
+              </View>
+            ) : null}
             <View className="gap-2.5">
               {returnRecord.owner === "MotoSteel" &&
               returnRecord.condition === "good" ? (
                 <TouchableOpacity
-                  onPress={() => handleStatusUpdate("restocked")}
+                  onPress={() => setPendingStatus("restocked")}
                   disabled={isUpdating}
                   className="bg-emerald-700 py-3.5 px-4 rounded-xl flex-row items-center justify-center"
                 >
@@ -241,7 +256,7 @@ export default function ReturnDetailScreen() {
               {returnRecord.owner === "Jhon" &&
               returnRecord.status !== "delivered_to_owner" ? (
                 <TouchableOpacity
-                  onPress={() => handleStatusUpdate("delivered_to_owner")}
+                  onPress={() => setPendingStatus("delivered_to_owner")}
                   disabled={isUpdating}
                   className="bg-indigo-700 py-3.5 px-4 rounded-xl flex-row items-center justify-center"
                 >
@@ -254,7 +269,7 @@ export default function ReturnDetailScreen() {
 
               {returnRecord.status !== "damaged" ? (
                 <TouchableOpacity
-                  onPress={() => handleStatusUpdate("damaged")}
+                  onPress={() => setPendingStatus("damaged")}
                   disabled={isUpdating}
                   className="bg-red-50 border border-red-200 py-3 px-4 rounded-xl flex-row items-center justify-center"
                 >
@@ -268,6 +283,23 @@ export default function ReturnDetailScreen() {
           </View>
         ) : null}
       </View>
+
+      <ConfirmModal
+        visible={pendingStatus !== null}
+        title="Confirmar Cambio de Estado"
+        message={
+          pendingStatus === "restocked"
+            ? `¿Confirma reingresar los artículos de #DEV-${returnRecord.return_number} al inventario vendible de MotoSteel?`
+            : pendingStatus === "delivered_to_owner"
+            ? `¿Confirma que la devolución #DEV-${returnRecord.return_number} fue entregada a Jhon?`
+            : `¿Confirma marcar la devolución #DEV-${returnRecord.return_number} como Dañada / Pérdida?`
+        }
+        confirmLabel="Confirmar"
+        destructive={pendingStatus === "damaged"}
+        isLoading={isUpdating}
+        onConfirm={confirmStatusUpdate}
+        onCancel={() => setPendingStatus(null)}
+      />
     </ScrollView>
   );
 }
