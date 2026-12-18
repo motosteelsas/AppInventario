@@ -86,4 +86,13 @@ describe("getColombiaDateRangeBounds (Filtros de fecha UTC-5)", () => {
       endDate: "2026-12-06T04:59:59.999Z",
     });
   });
+
+  it("descarta fechas imposibles o malformadas sin lanzar excepción", () => {
+    expect(
+      getColombiaDateRangeBounds("custom", "2026-99-99", "2026-02-30", referenceNow)
+    ).toEqual({
+      startDate: undefined,
+      endDate: undefined,
+    });
+  });
 });

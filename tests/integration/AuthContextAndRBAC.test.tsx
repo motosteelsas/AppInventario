@@ -106,7 +106,7 @@ describe("Integración Etapa 5: AuthContext + NavigationGate RBAC", () => {
     });
   });
 
-  it("impide que un usuario warehouse acceda al grupo (admin) y lo redirige a /(warehouse)", async () => {
+  it("impide que un usuario warehouse acceda al grupo (admin) y lo redirige a /products", async () => {
     (useSegments as jest.Mock).mockReturnValue(["(admin)"]);
     (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
       data: { session: { access_token: "jwt-wh", user: { id: "u-wh" } } },
@@ -123,7 +123,7 @@ describe("Integración Etapa 5: AuthContext + NavigationGate RBAC", () => {
     await render(<RootLayout />);
 
     await waitFor(() => {
-      expect(router.replace).toHaveBeenCalledWith("/(warehouse)");
+      expect(router.replace).toHaveBeenCalledWith("/products");
     });
   });
 

@@ -46,8 +46,8 @@ describe("NewMovementScreen (Registro de entradas, salidas, ajustes y RBAC)", ()
     ]);
   });
 
-  it("bloquea el acceso al rol supervisor (solo admin y warehouse ejecutan movimientos)", async () => {
-    (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
+  it("bloquea el acceso si no hay rol autorizado y permite registrar movimientos a supervisor", async () => {
+    (useAuth as jest.Mock).mockReturnValue({ role: null });
 
     const { getByText } = await render(<NewMovementScreen />);
 
@@ -60,6 +60,12 @@ describe("NewMovementScreen (Registro de entradas, salidas, ajustes y RBAC)", ()
       ).toBeTruthy();
     });
     expect(inventoryService.createInventoryMovement).not.toHaveBeenCalled();
+
+    (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
+    const supView = await render(<NewMovementScreen />);
+    await waitFor(() => {
+      expect(supView.getByText("Agregar Producto")).toBeTruthy();
+    });
   });
 
   it("valida existencias insuficientes cuando se intenta despachar más stock del disponible", async () => {

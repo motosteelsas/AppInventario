@@ -1,9 +1,24 @@
 -- ==============================================================================
 -- MOTO STEEL INVENTORY - RESET COMPLETO, ESQUEMAS, FUNCIONES Y SEED
 -- ==============================================================================
--- Este script realiza una limpieza total segura si existen tablas o tipos
--- previos, y crea toda la arquitectura transaccional de Moto Steel.
+-- ⚠️  ADVERTENCIA CRÍTICA — EXCLUSIVO PARA ENTORNO LOCAL / DESARROLLO
+-- Este script DESTRUYE todas las tablas, funciones, tipos y datos existentes
+-- mediante DROP TABLE ... CASCADE. NO lo ejecutes en producción ni staging.
+-- Para entornos productivos aplica únicamente las migraciones incrementales
+-- ubicadas en supabase/migrations/.
+--
+-- Bloqueo de seguridad: si la base ya contiene public.profiles, debes
+-- habilitar explícitamente el reset antes de correr este archivo:
+--   SET app.allow_full_reset = 'YES_LOCAL_ONLY';
 -- ==============================================================================
+
+DO $$
+BEGIN
+    IF to_regclass('public.profiles') IS NOT NULL
+       AND current_setting('app.allow_full_reset', true) IS DISTINCT FROM 'YES_LOCAL_ONLY' THEN
+        RAISE EXCEPTION 'BLOQUEO DE SEGURIDAD: full_setup_and_reset.sql solo debe ejecutarse en entorno local. Para autorizar el borrado total ejecuta primero: SET app.allow_full_reset = ''YES_LOCAL_ONLY'';';
+    END IF;
+END $$;
 
 -- ------------------------------------------------------------------------------
 -- PASO 1: LIMPIEZA TOTAL (DROP TABLES, TRIGGERS, FUNCTIONS Y ENUMS)
@@ -72,7 +87,11 @@ CREATE TABLE public.warehouses (
 CREATE TABLE public.products (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
+    variant TEXT DEFAULT NULL,
+    brand TEXT DEFAULT NULL,
+    motorcycle_reference TEXT DEFAULT NULL,
     description TEXT,
+    sale_price NUMERIC(16, 2) NOT NULL DEFAULT 0 CHECK (sale_price >= 0),
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -100,6 +119,10 @@ CREATE TABLE public.inventory_movements (
     notes TEXT,
     idempotency_key TEXT UNIQUE,
     status public.movement_status NOT NULL DEFAULT 'completed',
+    cancelled_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    cancelled_at TIMESTAMPTZ,
+    cancellation_reason TEXT,
+    related_movement_id UUID REFERENCES public.inventory_movements(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -130,6 +153,9 @@ CREATE TABLE public.audit_logs (
 -- ------------------------------------------------------------------------------
 CREATE INDEX idx_profiles_role ON public.profiles(role);
 CREATE INDEX idx_products_name ON public.products(name);
+CREATE INDEX idx_products_variant ON public.products(variant);
+CREATE INDEX idx_products_brand ON public.products(brand);
+CREATE INDEX idx_products_motorcycle_ref ON public.products(motorcycle_reference);
 CREATE INDEX idx_products_is_active ON public.products(is_active);
 CREATE INDEX idx_inventory_product ON public.inventory(product_id);
 CREATE INDEX idx_inventory_warehouse ON public.inventory(warehouse_id);
@@ -892,18 +918,29 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+    v_role public.user_role;
+    v_user_count INT;
 BEGIN
+    SELECT COUNT(*) INTO v_user_count FROM public.profiles;
+    IF v_user_count = 0 THEN
+        v_role := 'admin';
+    ELSE
+        v_role := 'warehouse';
+    END IF;
+
     INSERT INTO public.profiles (id, full_name, email, role, is_active)
     VALUES (
         new.id,
-        COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
+        COALESCE(NULLIF(TRIM(COALESCE(new.raw_user_meta_data->>'full_name', '')), ''), split_part(new.email, '@', 1)),
         new.email,
-        COALESCE((new.raw_user_meta_data->>'role')::public.user_role, 'warehouse'::public.user_role),
+        v_role,
         true
     )
     ON CONFLICT (id) DO UPDATE
     SET full_name = EXCLUDED.full_name,
-        email = EXCLUDED.email;
+        email = EXCLUDED.email,
+        role = public.profiles.role;
 
     RETURN new;
 END;
@@ -917,24 +954,27 @@ CREATE TRIGGER on_auth_user_created
 INSERT INTO public.profiles (id, full_name, email, role, is_active)
 SELECT
     id,
-    COALESCE(raw_user_meta_data->>'full_name', split_part(email, '@', 1)),
+    COALESCE(NULLIF(TRIM(COALESCE(raw_user_meta_data->>'full_name', '')), ''), split_part(email, '@', 1)),
     email,
-    COALESCE((raw_user_meta_data->>'role')::public.user_role, 'admin'::public.user_role),
+    'warehouse'::public.user_role,
     true
 FROM auth.users
 ON CONFLICT (id) DO NOTHING;
--- Conceder permisos de uso y acceso a las tablas públicas para roles de Supabase
+
+-- Conceder permisos mínimos de acceso a las tablas públicas para roles de Supabase
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 
-GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated, service_role;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO authenticated, service_role;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, anon, authenticated;
 
--- Permitir a authenticated acceder a las tablas bajo sus políticas RLS
-GRANT SELECT ON public.warehouses TO anon, authenticated;
-GRANT SELECT ON public.products TO anon, authenticated;
-GRANT SELECT ON public.profiles TO anon, authenticated;
+GRANT SELECT ON public.warehouses TO authenticated;
+GRANT SELECT ON public.products TO authenticated;
+GRANT SELECT ON public.profiles TO authenticated;
 GRANT SELECT ON public.inventory TO authenticated;
 GRANT SELECT ON public.inventory_movements TO authenticated;
 GRANT SELECT ON public.inventory_movement_items TO authenticated;
 GRANT SELECT ON public.audit_logs TO authenticated;
+
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO service_role;

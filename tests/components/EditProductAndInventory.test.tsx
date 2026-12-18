@@ -25,21 +25,36 @@ describe("EditProductScreen e InventoryOverviewScreen", () => {
   });
 
   describe("EditProductScreen", () => {
-    it("bloquea el acceso si el rol no es admin (ej: warehouse)", async () => {
-      (useAuth as jest.Mock).mockReturnValue({ role: "warehouse" });
+    it("bloquea el acceso si el usuario no tiene un rol autorizado", async () => {
+      (useAuth as jest.Mock).mockReturnValue({ role: null });
 
       const { getByText } = await render(<EditProductScreen />);
 
       expect(getByText("Acceso Restringido")).toBeTruthy();
       expect(
-        getByText(
-          "Solo los usuarios con rol de Administrador tienen autorización para modificar datos de productos."
-        )
+        getByText("Su rol no tiene autorización para modificar datos de productos.")
       ).toBeTruthy();
 
       await fireEvent.press(getByText("Regresar"));
       expect(router.back).toHaveBeenCalled();
       expect(productService.getProductById).not.toHaveBeenCalled();
+    });
+
+    it("permite acceder a edición de producto para roles supervisor y warehouse", async () => {
+      (useAuth as jest.Mock).mockReturnValue({ role: "warehouse" });
+      (productService.getProductById as jest.Mock).mockResolvedValueOnce({
+        id: "prod-1",
+        name: "Bomba delantera 3D",
+        brand: "Bajaj",
+        motorcycle_reference: "Pulsar NS 200",
+        variant: "Negro-Cromado",
+        sale_price: 80000,
+      });
+
+      const { getByDisplayValue } = await render(<EditProductScreen />);
+      await waitFor(() => {
+        expect(getByDisplayValue("Bomba delantera 3D")).toBeTruthy();
+      });
     });
 
     it("carga datos actuales, valida campos y guarda cambios como admin", async () => {
@@ -169,10 +184,12 @@ describe("EditProductScreen e InventoryOverviewScreen", () => {
         getByPlaceholderText("Buscar producto por nombre..."),
         "Cromado"
       );
-      expect(productService.getProductsWithInventory).toHaveBeenCalledWith(
-        "Cromado",
-        { limit: 30, offset: 0 }
-      );
+      await waitFor(() => {
+        expect(productService.getProductsWithInventory).toHaveBeenCalledWith(
+          "Cromado",
+          { limit: 30, offset: 0 }
+        );
+      });
 
       await fireEvent.press(
         getByText("Ver Historial Completo de Movimientos")
@@ -180,23 +197,21 @@ describe("EditProductScreen e InventoryOverviewScreen", () => {
       expect(router.push).toHaveBeenCalledWith("/movements");
     });
 
-    it("oculta botones de registro rápido de movimientos para supervisor", async () => {
+    it("muestra botones de registro rápido de movimientos para supervisor", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
       (productService.getProductsWithInventory as jest.Mock).mockResolvedValueOnce(
         []
       );
 
-      const { queryByText, getByText } = await render(
-        <InventoryOverviewScreen />
-      );
+      const { getByText } = await render(<InventoryOverviewScreen />);
 
       await waitFor(() => {
         expect(getByText("Ver Historial Completo de Movimientos")).toBeTruthy();
       });
-      expect(queryByText("Entrada")).toBeNull();
-      expect(queryByText("Salida")).toBeNull();
-      expect(queryByText("Ajuste")).toBeNull();
-      expect(queryByText("Traslado")).toBeNull();
+      expect(getByText("Entrada")).toBeTruthy();
+      expect(getByText("Salida")).toBeTruthy();
+      expect(getByText("Ajuste")).toBeTruthy();
+      expect(getByText("Traslado")).toBeTruthy();
     });
 
     it("filtra por marca, referencia de moto, producto único/con variante y ordena existencias", async () => {
@@ -241,10 +256,12 @@ describe("EditProductScreen e InventoryOverviewScreen", () => {
 
       // Filtrar por marca
       await fireEvent.changeText(getByPlaceholderText("Marca (ej: Yamaha)..."), "Yamaha");
-      expect(productService.getProductsWithInventory).toHaveBeenLastCalledWith(
-        "",
-        expect.objectContaining({ brand: "Yamaha" })
-      );
+      await waitFor(() => {
+        expect(productService.getProductsWithInventory).toHaveBeenLastCalledWith(
+          "",
+          expect.objectContaining({ brand: "Yamaha" })
+        );
+      });
       expect(getByText("Kit Arrastre")).toBeTruthy();
       expect(queryByText("Bomba Freno")).toBeNull();
 
@@ -252,13 +269,15 @@ describe("EditProductScreen e InventoryOverviewScreen", () => {
       await fireEvent.press(getByText("Limpiar filtros"));
       await fireEvent.changeText(getByPlaceholderText("Ref. moto (ej: NS 200)..."), "NS 200");
       await fireEvent.press(getByText("Con Variante"));
-      expect(productService.getProductsWithInventory).toHaveBeenLastCalledWith(
-        "",
-        expect.objectContaining({
-          motorcycleReference: "NS 200",
-          variantMode: "variant",
-        })
-      );
+      await waitFor(() => {
+        expect(productService.getProductsWithInventory).toHaveBeenLastCalledWith(
+          "",
+          expect.objectContaining({
+            motorcycleReference: "NS 200",
+            variantMode: "variant",
+          })
+        );
+      });
       expect(getByText("Bomba Freno")).toBeTruthy();
       expect(queryByText("Kit Arrastre")).toBeNull();
 

@@ -96,6 +96,40 @@ const mapReturnRow = (row: any): ReturnRecord => {
   };
 };
 
+const mapReturnRpcRow = (row: any): ReturnRecord => {
+  const items: ReturnItemDetail[] = (Array.isArray(row.items) ? row.items : []).map(
+    (it: any) => ({
+      id: it.id,
+      product_id: it.product_id,
+      product_name: it.product_name || "Producto",
+      product_variant: it.product_variant || null,
+      quantity: Number(it.quantity),
+    })
+  );
+  const totalUnits = items.reduce((sum, it) => sum + it.quantity, 0);
+
+  return {
+    id: row.id,
+    return_number: Number(row.return_number),
+    owner: row.owner as ReturnOwner,
+    platform: row.platform as ReturnPlatform,
+    status: row.status as ReturnStatus,
+    condition: row.condition as ReturnCondition,
+    restocked: Boolean(row.restocked),
+    movement_id: row.movement_id || null,
+    warehouse_id: row.warehouse_id,
+    warehouse_name: row.warehouse_name || "Bodega Principal",
+    user_id: row.user_id,
+    user_name: row.user_name || "Usuario",
+    reason: row.reason || null,
+    notes: row.notes || null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    total_units: totalUnits,
+    items,
+  };
+};
+
 const formatReturnError = (error: any, fallbackMessage: string): Error => {
   const msg = String(error?.message || "");
   if (error?.code === "42501" || /permission denied/i.test(msg)) {
@@ -106,8 +140,94 @@ const formatReturnError = (error: any, fallbackMessage: string): Error => {
   return error instanceof Error ? error : new Error(msg || fallbackMessage);
 };
 
+async function fetchReturnsLegacy(filters?: {
+  owner?: ReturnOwner | "all";
+  platform?: ReturnPlatform | "all";
+  status?: ReturnStatus | "all";
+  search?: string;
+  startDate?: string;
+  endDate?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<ReturnRecord[]> {
+  let query = supabase
+    .from("returns")
+    .select(`
+      id,
+      return_number,
+      owner,
+      platform,
+      status,
+      condition,
+      restocked,
+      movement_id,
+      warehouse_id,
+      user_id,
+      reason,
+      notes,
+      created_at,
+      updated_at,
+      warehouses:warehouse_id (name),
+      profiles:user_id (full_name),
+      return_items (
+        id,
+        product_id,
+        quantity,
+        products:product_id (name, variant)
+      )
+    `)
+    .order("created_at", { ascending: false });
+
+  if (filters?.owner && filters.owner !== "all") {
+    query = query.eq("owner", filters.owner);
+  }
+  if (filters?.platform && filters.platform !== "all") {
+    query = query.eq("platform", filters.platform);
+  }
+  if (filters?.status && filters.status !== "all") {
+    query = query.eq("status", filters.status);
+  }
+  if (filters?.startDate) {
+    query = query.gte("created_at", filters.startDate);
+  }
+  if (filters?.endDate) {
+    query = query.lte("created_at", filters.endDate);
+  }
+
+  const term = filters?.search?.trim().toLowerCase();
+  if (!term && typeof filters?.limit === "number") {
+    const offset = Math.max(filters.offset ?? 0, 0);
+    query = query.range(offset, offset + Math.max(filters.limit, 1) - 1);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    const translated = formatReturnError(error, "Error al consultar las devoluciones.");
+    console.error("Error al consultar devoluciones:", translated.message);
+    throw translated;
+  }
+
+  const mapped = (data || []).map(mapReturnRow);
+  if (!term) return mapped;
+
+  return mapped.filter((ret) => {
+    const matchesProduct = ret.items.some(
+      (it) =>
+        it.product_name.toLowerCase().includes(term) ||
+        (it.product_variant || "").toLowerCase().includes(term)
+    );
+    return (
+      matchesProduct ||
+      `#dev-${ret.return_number}`.includes(term) ||
+      ret.platform.toLowerCase().includes(term) ||
+      ret.owner.toLowerCase().includes(term) ||
+      (ret.reason || "").toLowerCase().includes(term)
+    );
+  });
+}
+
 export const returnService = {
-  /** Consulta listado de devoluciones con filtros opcionales y paginación. */
+  /** Consulta listado de devoluciones paginado y filtrado en servidor vía RPC get_returns. */
   async getReturns(filters?: {
     owner?: ReturnOwner | "all";
     platform?: ReturnPlatform | "all";
@@ -118,85 +238,34 @@ export const returnService = {
     limit?: number;
     offset?: number;
   }): Promise<ReturnRecord[]> {
-    let query = supabase
-      .from("returns")
-      .select(`
-        id,
-        return_number,
-        owner,
-        platform,
-        status,
-        condition,
-        restocked,
-        movement_id,
-        warehouse_id,
-        user_id,
-        reason,
-        notes,
-        created_at,
-        updated_at,
-        warehouses:warehouse_id (name),
-        profiles:user_id (full_name),
-        return_items (
-          id,
-          product_id,
-          quantity,
-          products:product_id (name, variant)
-        )
-      `)
-      .order("created_at", { ascending: false });
+    const cleanSearch =
+      filters?.search && filters.search.trim() !== ""
+        ? filters.search.trim()
+        : null;
 
-    if (filters?.owner && filters.owner !== "all") {
-      query = query.eq("owner", filters.owner);
-    }
-
-    if (filters?.platform && filters.platform !== "all") {
-      query = query.eq("platform", filters.platform);
-    }
-
-    if (filters?.status && filters.status !== "all") {
-      query = query.eq("status", filters.status);
-    }
-
-    if (filters?.startDate) {
-      query = query.gte("created_at", filters.startDate);
-    }
-
-    if (filters?.endDate) {
-      query = query.lte("created_at", filters.endDate);
-    }
-
-    if (typeof filters?.limit === "number") {
-      const offset = Math.max(filters.offset ?? 0, 0);
-      query = query.range(offset, offset + Math.max(filters.limit, 1) - 1);
-    }
-
-    const { data, error } = await query;
+    const { data, error } = await supabase.rpc("get_returns", {
+      p_owner: filters?.owner && filters.owner !== "all" ? filters.owner : null,
+      p_platform:
+        filters?.platform && filters.platform !== "all" ? filters.platform : null,
+      p_status:
+        filters?.status && filters.status !== "all" ? filters.status : null,
+      p_search: cleanSearch,
+      p_start_date: filters?.startDate ?? null,
+      p_end_date: filters?.endDate ?? null,
+      p_limit: filters?.limit ?? 25,
+      p_offset: Math.max(filters?.offset ?? 0, 0),
+    });
 
     if (error) {
+      if (error.code === "PGRST202") {
+        return fetchReturnsLegacy(filters);
+      }
       const translated = formatReturnError(error, "Error al consultar las devoluciones.");
       console.error("Error al consultar devoluciones:", translated.message);
       throw translated;
     }
 
-    const mapped = (data || []).map(mapReturnRow);
-    const term = filters?.search?.trim().toLowerCase();
-    if (!term) return mapped;
-
-    return mapped.filter((ret) => {
-      const matchesProduct = ret.items.some(
-        (it) =>
-          it.product_name.toLowerCase().includes(term) ||
-          (it.product_variant || "").toLowerCase().includes(term)
-      );
-      return (
-        matchesProduct ||
-        `#dev-${ret.return_number}`.includes(term) ||
-        ret.platform.toLowerCase().includes(term) ||
-        ret.owner.toLowerCase().includes(term) ||
-        (ret.reason || "").toLowerCase().includes(term)
-      );
-    });
+    return (data || []).map(mapReturnRpcRow);
   },
 
   /** Obtiene el detalle completo de una devolución por ID. */

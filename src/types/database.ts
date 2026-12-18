@@ -20,7 +20,7 @@ export type ReturnStatus =
 
 export type ReturnCondition = "good" | "damaged" | "incomplete";
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       profiles: {
@@ -51,6 +51,7 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       warehouses: {
         Row: {
@@ -74,6 +75,7 @@ export interface Database {
           is_active?: boolean;
           created_at?: string;
         };
+        Relationships: [];
       };
       products: {
         Row: {
@@ -112,6 +114,7 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       inventory: {
         Row: {
@@ -138,6 +141,7 @@ export interface Database {
           average_cost?: number;
           updated_at?: string;
         };
+        Relationships: [];
       };
       inventory_movements: {
         Row: {
@@ -188,6 +192,29 @@ export interface Database {
           related_movement_id?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_movements_warehouse_id_fkey";
+            columns: ["warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_movements_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_movements_cancelled_by_fkey";
+            columns: ["cancelled_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       inventory_movement_items: {
         Row: {
@@ -214,6 +241,22 @@ export interface Database {
           unit_cost?: number;
           total_cost?: number;
         };
+        Relationships: [
+          {
+            foreignKeyName: "inventory_movement_items_movement_id_fkey";
+            columns: ["movement_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_movements";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inventory_movement_items_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       audit_logs: {
         Row: {
@@ -246,6 +289,7 @@ export interface Database {
           new_values?: Record<string, any> | null;
           created_at?: string;
         };
+        Relationships: [];
       };
       returns: {
         Row: {
@@ -291,6 +335,7 @@ export interface Database {
           notes?: string | null;
           updated_at?: string;
         };
+        Relationships: [];
       };
       return_items: {
         Row: {
@@ -310,8 +355,10 @@ export interface Database {
         Update: {
           quantity?: number;
         };
+        Relationships: [];
       };
     };
+    Views: Record<string, never>;
     Functions: {
       create_product: {
         Args: {
@@ -484,6 +531,72 @@ export interface Database {
           p_user_id: string;
         };
         Returns: boolean;
+      };
+      reactivate_user: {
+        Args: {
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
+      get_inactive_products: {
+        Args: {
+          p_search?: string | null;
+          p_limit?: number | null;
+          p_offset?: number;
+        };
+        Returns: Array<{
+          id: string;
+          name: string;
+          variant: string | null;
+          brand: string | null;
+          motorcycle_reference: string | null;
+          description: string | null;
+          sale_price: number;
+          updated_at: string;
+        }>;
+      };
+      restore_product: {
+        Args: {
+          p_id: string;
+        };
+        Returns: boolean;
+      };
+      get_returns: {
+        Args: {
+          p_owner?: string | null;
+          p_platform?: string | null;
+          p_status?: string | null;
+          p_search?: string | null;
+          p_start_date?: string | null;
+          p_end_date?: string | null;
+          p_limit?: number | null;
+          p_offset?: number;
+        };
+        Returns: Array<{
+          id: string;
+          return_number: number;
+          owner: ReturnOwner;
+          platform: ReturnPlatform;
+          status: ReturnStatus;
+          condition: ReturnCondition;
+          restocked: boolean;
+          movement_id: string | null;
+          warehouse_id: string;
+          warehouse_name: string;
+          user_id: string;
+          user_name: string;
+          reason: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+          items: Array<{
+            id: string;
+            product_id: string;
+            product_name: string;
+            product_variant: string | null;
+            quantity: number;
+          }>;
+        }>;
       };
       create_return: {
         Args: {

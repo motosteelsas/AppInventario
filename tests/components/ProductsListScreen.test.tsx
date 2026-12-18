@@ -5,6 +5,8 @@ jest.mock("@/features/auth/context/AuthContext", () => ({
 jest.mock("@/features/products/services/productService", () => ({
   productService: {
     getProductsWithInventory: jest.fn(),
+    getInactiveProducts: jest.fn(),
+    restoreProduct: jest.fn(),
   },
 }));
 
@@ -60,17 +62,16 @@ describe("ProductsListScreen (Catálogo agrupado por variaciones y RBAC)", () =>
     });
   });
 
-  it("oculta el botón Nuevo Producto para rol supervisor (solo lectura)", async () => {
+  it("muestra el botón Nuevo Producto para rol supervisor", async () => {
     (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
     (productService.getProductsWithInventory as jest.Mock).mockResolvedValueOnce([]);
 
-    const { queryByText, getByText } = await render(<ProductsListScreen />);
+    const { getByText } = await render(<ProductsListScreen />);
 
     await waitFor(() => {
       expect(getByText("No se encontraron productos")).toBeTruthy();
     });
-    expect(queryByText("Nuevo Producto")).toBeNull();
-    expect(queryByText("Crear Primer Producto")).toBeNull();
+    expect(getByText("Crear Primer Producto")).toBeTruthy();
   });
 
   it("muestra banner de error cuando falla la consulta de inventario", async () => {
@@ -260,5 +261,49 @@ describe("ProductsListScreen (Catálogo agrupado por variaciones y RBAC)", () =>
       "",
       expect.objectContaining({ sortBy: "stock_desc" })
     );
+  });
+
+  it("permite cambiar a Inactivos (Papelera) y restaurar un producto eliminado", async () => {
+    (productService.getProductsWithInventory as jest.Mock).mockResolvedValueOnce([]);
+    (productService.getInactiveProducts as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          id: "prod-inact-1",
+          name: "Guardabarro Inactivo",
+          variant: "Negro",
+          brand: "Yamaha",
+          motorcycle_reference: "FZ 2.0",
+          description: null,
+          sale_price: 90000,
+          updated_at: "2026-12-10T15:00:00Z",
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    (productService.restoreProduct as jest.Mock).mockResolvedValueOnce(true);
+
+    const { getByText, getAllByText } = await render(<ProductsListScreen />);
+
+    await waitFor(() => {
+      expect(getByText("Inactivos (Papelera)")).toBeTruthy();
+    });
+
+    await fireEvent.press(getByText("Inactivos (Papelera)"));
+
+    await waitFor(() => {
+      expect(getByText("Guardabarro Inactivo")).toBeTruthy();
+      expect(getByText("Restaurar")).toBeTruthy();
+    });
+
+    await fireEvent.press(getByText("Restaurar"));
+    await waitFor(() => {
+      expect(getByText("Restaurar Producto")).toBeTruthy();
+    });
+
+    const restoreBtns = getAllByText("Restaurar");
+    await fireEvent.press(restoreBtns[restoreBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(productService.restoreProduct).toHaveBeenCalledWith("prod-inact-1");
+    });
   });
 });

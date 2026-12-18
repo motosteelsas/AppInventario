@@ -15,9 +15,8 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 import { reportService } from "@/features/reports/services/reportService";
 import AdminDashboardScreen from "@app/(admin)/index";
 import SupervisorDashboardScreen from "@app/(supervisor)/index";
-import WarehouseDashboardScreen from "@app/(warehouse)/index";
 
-describe("Dashboards por Rol (Admin, Supervisor y Bodega)", () => {
+describe("Dashboards por Rol (Admin y Supervisor)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -125,41 +124,14 @@ describe("Dashboards por Rol (Admin, Supervisor y Bodega)", () => {
       await fireEvent.press(getByText("Catálogo y Existencias"));
       expect(router.push).toHaveBeenCalledWith("/products");
 
-      await fireEvent.press(getByText("Auditoría de Movimientos"));
+      await fireEvent.press(getByText("Movimientos de Inventario"));
       expect(router.push).toHaveBeenCalledWith("/movements");
 
       await fireEvent.press(getByText("Reportes Ejecutivos PDF"));
       expect(router.push).toHaveBeenCalledWith("/reports");
 
-      await fireEvent.press(getByText("Personal de Bodega"));
+      await fireEvent.press(getByText("Personal y Auditoría"));
       expect(router.push).toHaveBeenCalledWith("/users");
-    });
-  });
-
-  describe("WarehouseDashboardScreen", () => {
-    beforeEach(() => {
-      (useAuth as jest.Mock).mockReturnValue({
-        profile: { full_name: "Luis Bodega", email: "bodega@motosteel.com" },
-        signOut: jest.fn(),
-      });
-    });
-
-    it("muestra las 4 operaciones de bodega y navega con el tipo de movimiento correcto", async () => {
-      const { getByText } = await render(<WarehouseDashboardScreen />);
-
-      expect(getByText("Operaciones de Inventario")).toBeTruthy();
-
-      await fireEvent.press(getByText("Registrar Entrada"));
-      expect(router.push).toHaveBeenCalledWith("/inventory/movement-new?type=receipt");
-
-      await fireEvent.press(getByText("Registrar Salida"));
-      expect(router.push).toHaveBeenCalledWith("/inventory/movement-new?type=issue");
-
-      await fireEvent.press(getByText("Ajuste de Stock"));
-      expect(router.push).toHaveBeenCalledWith("/inventory/movement-new?type=adjustment_in");
-
-      await fireEvent.press(getByText("Catálogo y Stock"));
-      expect(router.push).toHaveBeenCalledWith("/products");
     });
   });
 });

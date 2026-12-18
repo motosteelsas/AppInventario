@@ -27,67 +27,66 @@ describe("returnService", () => {
     ]);
   });
 
-  it("consulta devoluciones aplicando filtros de propietario, plataforma, estado y búsqueda local", async () => {
-    const orderMock = jest.fn().mockReturnValue({
-      eq: jest.fn().mockReturnThis(),
-      then: undefined,
-    });
-
-    const queryBuilder: any = {
-      select: jest.fn().mockReturnThis(),
-      order: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      then: (resolve: any) =>
-        resolve({
-          data: [
+  it("consulta devoluciones paginadas en servidor mediante RPC get_returns con filtros y búsqueda", async () => {
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+      data: [
+        {
+          id: "ret-1",
+          return_number: 12,
+          owner: "Jhon",
+          platform: "Mercado Libre",
+          status: "pending",
+          condition: "good",
+          restocked: false,
+          movement_id: null,
+          warehouse_id: "wh-1",
+          warehouse_name: "Bodega Principal",
+          user_id: "u-1",
+          user_name: "Operador",
+          reason: "Cliente canceló",
+          notes: null,
+          created_at: "2026-12-09T15:00:00Z",
+          updated_at: "2026-12-09T15:00:00Z",
+          items: [
             {
-              id: "ret-1",
-              return_number: 12,
-              owner: "Jhon",
-              platform: "Mercado Libre",
-              status: "pending",
-              condition: "good",
-              restocked: false,
-              movement_id: null,
-              warehouse_id: "wh-1",
-              user_id: "u-1",
-              reason: "Cliente canceló",
-              notes: null,
-              created_at: "2026-12-09T15:00:00Z",
-              updated_at: "2026-12-09T15:00:00Z",
-              warehouses: { name: "Bodega Principal" },
-              profiles: { full_name: "Operador" },
-              return_items: [
-                {
-                  id: "ri-1",
-                  product_id: "prod-1",
-                  quantity: 2,
-                  products: { name: "Bomba delantera 3D", variant: "Negro-Azul" },
-                },
-              ],
+              id: "ri-1",
+              product_id: "prod-1",
+              product_name: "Bomba delantera 3D",
+              product_variant: "Negro-Azul",
+              quantity: 2,
             },
           ],
-          error: null,
-        }),
-    };
-    orderMock;
-    (supabase.from as jest.Mock).mockReturnValueOnce(queryBuilder);
+        },
+      ],
+      error: null,
+    });
 
     const results = await returnService.getReturns({
       owner: "Jhon",
       platform: "Mercado Libre",
       status: "pending",
-      search: "bomba",
+      search: "  bomba ",
+      limit: 25,
+      offset: 50,
     });
 
-    expect(queryBuilder.eq).toHaveBeenCalledWith("owner", "Jhon");
-    expect(queryBuilder.eq).toHaveBeenCalledWith("platform", "Mercado Libre");
-    expect(queryBuilder.eq).toHaveBeenCalledWith("status", "pending");
+    expect(supabase.rpc).toHaveBeenCalledWith("get_returns", {
+      p_owner: "Jhon",
+      p_platform: "Mercado Libre",
+      p_status: "pending",
+      p_search: "bomba",
+      p_start_date: null,
+      p_end_date: null,
+      p_limit: 25,
+      p_offset: 50,
+    });
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({
       return_number: 12,
       owner: "Jhon",
       total_units: 2,
+      warehouse_name: "Bodega Principal",
+      user_name: "Operador",
     });
   });
 
@@ -177,19 +176,13 @@ describe("returnService", () => {
 
   it("traduce al español el error permission denied (código 42501) sobre devoluciones", async () => {
     const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    const queryBuilder: any = {
-      select: jest.fn().mockReturnThis(),
-      order: jest.fn().mockReturnThis(),
-      then: (resolve: any) =>
-        resolve({
-          data: null,
-          error: {
-            code: "42501",
-            message: "permission denied for table returns",
-          },
-        }),
-    };
-    (supabase.from as jest.Mock).mockReturnValueOnce(queryBuilder);
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: "42501",
+        message: "permission denied for table returns",
+      },
+    });
 
     await expect(returnService.getReturns()).rejects.toThrow(
       "Permiso denegado para la tabla de devoluciones. Verifica los permisos del usuario en la base de datos."
@@ -197,7 +190,15 @@ describe("returnService", () => {
     consoleSpy.mockRestore();
   });
 
-  it("aplica paginación range cuando getReturns recibe limit y offset", async () => {
+  it("hace fallback a consulta directa con range si PostgREST devuelve PGRST202 para get_returns", async () => {
+    (supabase.rpc as jest.Mock).mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: "PGRST202",
+        message: "Could not find the function public.get_returns",
+      },
+    });
+
     const queryBuilder: any = {
       select: jest.fn().mockReturnThis(),
       order: jest.fn().mockReturnThis(),

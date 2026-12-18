@@ -6,6 +6,7 @@ jest.mock("@/features/products/services/productService", () => ({
   productService: {
     getProductById: jest.fn(),
     getProductMovements: jest.fn(),
+    getProductInventoryById: jest.fn(),
     getProductsWithInventory: jest.fn(),
     deleteProduct: jest.fn(),
   },
@@ -66,7 +67,7 @@ describe("ProductDetailScreen y ReportsScreen", () => {
           created_at: "2026-12-05T15:39:00.000Z",
         },
       ]);
-      (productService.getProductsWithInventory as jest.Mock).mockResolvedValueOnce([
+      (productService.getProductInventoryById as jest.Mock).mockResolvedValueOnce([
         {
           product_id: "prod-1",
           quantity: 5,
@@ -107,17 +108,26 @@ describe("ProductDetailScreen y ReportsScreen", () => {
       });
     });
 
-    it("oculta botón Editar Producto para rol warehouse", async () => {
+    it("muestra Editar y Eliminar para warehouse, y oculta Eliminar para supervisor", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "warehouse" });
       setupDetailMocks();
 
-      const { queryByText, getByText } = await render(<ProductDetailScreen />);
-
+      const whView = await render(<ProductDetailScreen />);
       await waitFor(() => {
-        expect(getByText("Bomba delantera 3D")).toBeTruthy();
+        expect(whView.getByText("Bomba delantera 3D")).toBeTruthy();
       });
-      expect(queryByText("Editar Producto")).toBeNull();
-      expect(getByText("Eliminar Lógicamente")).toBeTruthy();
+      expect(whView.getByText("Editar Producto")).toBeTruthy();
+      expect(whView.getByText("Eliminar Lógicamente")).toBeTruthy();
+
+      (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
+      setupDetailMocks();
+
+      const supView = await render(<ProductDetailScreen />);
+      await waitFor(() => {
+        expect(supView.getByText("Bomba delantera 3D")).toBeTruthy();
+      });
+      expect(supView.getByText("Editar Producto")).toBeTruthy();
+      expect(supView.queryByText("Eliminar Lógicamente")).toBeNull();
     });
   });
 

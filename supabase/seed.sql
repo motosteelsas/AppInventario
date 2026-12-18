@@ -13,19 +13,31 @@ VALUES (
 ON CONFLICT (name) DO NOTHING;
 
 -- 2. Trigger automático para sincronizar nuevos usuarios de auth.users con profiles
+-- Seguridad: solo asigna 'admin' al primer usuario; altas posteriores desde signUp quedan como 'warehouse'.
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+    v_user_count INTEGER;
+    v_role public.user_role;
 BEGIN
+    SELECT COUNT(*) INTO v_user_count FROM public.profiles;
+
+    IF v_user_count = 0 THEN
+        v_role := 'admin'::public.user_role;
+    ELSE
+        v_role := 'warehouse'::public.user_role;
+    END IF;
+
     INSERT INTO public.profiles (id, full_name, email, role, is_active)
     VALUES (
         new.id,
-        COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
+        COALESCE(NULLIF(TRIM(new.raw_user_meta_data->>'full_name'), ''), split_part(new.email, '@', 1)),
         new.email,
-        COALESCE((new.raw_user_meta_data->>'role')::user_role, 'warehouse'::user_role),
+        v_role,
         true
     )
     ON CONFLICT (id) DO UPDATE

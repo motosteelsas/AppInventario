@@ -82,17 +82,32 @@ export function getColombiaDateRangeBounds(
   const toUtcEndIso = (yyyyMmDd: string) =>
     new Date(`${yyyyMmDd}T23:59:59.999-05:00`).toISOString();
 
+  const isValidCalendarDate = (raw?: string): raw is string => {
+    if (!raw) return false;
+    const trimmed = raw.trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (!match) return false;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const check = new Date(Date.UTC(year, month - 1, day));
+    return (
+      !isNaN(check.getTime()) &&
+      check.getUTCFullYear() === year &&
+      check.getUTCMonth() === month - 1 &&
+      check.getUTCDate() === day
+    );
+  };
+
   if (preset === "custom") {
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     return {
-      startDate:
-        customStart && dateRegex.test(customStart.trim())
-          ? toUtcStartIso(customStart.trim())
-          : undefined,
-      endDate:
-        customEnd && dateRegex.test(customEnd.trim())
-          ? toUtcEndIso(customEnd.trim())
-          : undefined,
+      startDate: isValidCalendarDate(customStart)
+        ? toUtcStartIso(customStart.trim())
+        : undefined,
+      endDate: isValidCalendarDate(customEnd)
+        ? toUtcEndIso(customEnd.trim())
+        : undefined,
     };
   }
 

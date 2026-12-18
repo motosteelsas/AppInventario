@@ -37,16 +37,20 @@ describe("Mejoras UX/UI (MobileNavBar, FeedbackProvider y CatalogPicker)", () =>
       expect(queryByTestId("mobile-nav-bar")).toBeNull();
     });
 
-    it("oculta menú Más para rol warehouse y navega entre pestañas móviles", async () => {
-      (useSegments as jest.Mock).mockReturnValue(["(warehouse)"]);
+    it("muestra solo las 4 pestañas operativas y oculta Inicio y Más para rol warehouse", async () => {
+      (useSegments as jest.Mock).mockReturnValue(["products"]);
       (useAuth as jest.Mock).mockReturnValue({
         session: { access_token: "tok" },
         profile: { is_active: true },
         role: "warehouse",
       });
 
-      const { getByText, queryByTestId } = await render(<MobileNavBar />);
+      const { getByText, queryByText, queryByTestId } = await render(<MobileNavBar />);
+      expect(queryByText("Inicio")).toBeNull();
       expect(queryByTestId("mobile-nav-more")).toBeNull();
+      expect(getByText("Productos")).toBeTruthy();
+      expect(getByText("Stock")).toBeTruthy();
+      expect(getByText("Kardex")).toBeTruthy();
 
       await fireEvent.press(getByText("Devoluc."));
       expect(router.push).toHaveBeenCalledWith("/returns");

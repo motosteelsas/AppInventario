@@ -29,6 +29,17 @@ export interface ProductDetail {
   updated_at: string;
 }
 
+export interface InactiveProductItem {
+  id: string;
+  name: string;
+  variant: string | null;
+  brand?: string | null;
+  motorcycle_reference?: string | null;
+  description: string | null;
+  sale_price: number;
+  updated_at: string;
+}
+
 export interface ProductVariantInput {
   variant: string;
   initial_cost: number;
@@ -144,6 +155,53 @@ export const productService = {
     return data as ProductDetail;
   },
 
+  // Obtener existencias por bodega de un único producto sin descargar todo el catálogo
+  async getProductInventoryById(
+    productId: string
+  ): Promise<ProductInventoryItem[]> {
+    const { data, error } = await supabase
+      .from("inventory")
+      .select(
+        `
+        product_id,
+        warehouse_id,
+        quantity,
+        average_cost,
+        updated_at,
+        warehouses:warehouse_id (name),
+        products:product_id (name, variant, brand, motorcycle_reference, description, sale_price)
+      `
+      )
+      .eq("product_id", productId);
+
+    if (error) {
+      console.error("Error al obtener existencias del producto:", error);
+      throw error;
+    }
+
+    return (data || []).map((row: any) => {
+      const qty = Number(row.quantity || 0);
+      const avgCost = Number(row.average_cost || 0);
+      const prod = row.products || {};
+      const wh = row.warehouses || {};
+      return {
+        product_id: row.product_id,
+        product_name: prod.name || "",
+        product_variant: prod.variant ?? null,
+        product_brand: prod.brand ?? null,
+        motorcycle_reference: prod.motorcycle_reference ?? null,
+        product_description: prod.description ?? null,
+        sale_price: Number(prod.sale_price || 0),
+        warehouse_id: row.warehouse_id,
+        warehouse_name: wh.name || "Bodega",
+        quantity: qty,
+        average_cost: avgCost,
+        total_value: qty * avgCost,
+        updated_at: row.updated_at,
+      };
+    });
+  },
+
   // Crear producto simple o con una variación específica (autorizado para Admin y Bodega)
   async createProduct(
     name: string,
@@ -243,6 +301,38 @@ export const productService = {
 
     if (error) {
       console.error("Error al eliminar lógicamente producto:", error);
+      throw error;
+    }
+    return !!data;
+  },
+
+  // Consultar productos inactivos / eliminados lógicamente (Papelera)
+  async getInactiveProducts(
+    search?: string,
+    options?: { limit?: number; offset?: number }
+  ): Promise<InactiveProductItem[]> {
+    const cleanSearch = search && search.trim() !== "" ? search.trim() : null;
+    const { data, error } = await supabase.rpc("get_inactive_products", {
+      p_search: cleanSearch,
+      p_limit: options?.limit ?? 40,
+      p_offset: options?.offset ?? 0,
+    });
+
+    if (error) {
+      console.error("Error al obtener productos inactivos:", error);
+      throw error;
+    }
+    return (data || []) as InactiveProductItem[];
+  },
+
+  // Restaurar (reactivar) producto eliminado lógicamente
+  async restoreProduct(id: string): Promise<boolean> {
+    const { data, error } = await supabase.rpc("restore_product", {
+      p_id: id,
+    });
+
+    if (error) {
+      console.error("Error al restaurar producto:", error);
       throw error;
     }
     return !!data;

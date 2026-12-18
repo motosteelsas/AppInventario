@@ -140,16 +140,16 @@ describe("MovementsListScreen y MovementDetailScreen", () => {
       });
     });
 
-    it("muestra estado vacío sin botón de crear para rol supervisor", async () => {
+    it("muestra botón de crear movimiento en estado vacío para rol supervisor", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
       (inventoryService.getMovements as jest.Mock).mockResolvedValueOnce([]);
 
-      const { getByText, queryByText } = await render(<MovementsListScreen />);
+      const { getByText } = await render(<MovementsListScreen />);
 
       await waitFor(() => {
         expect(getByText("No se registraron movimientos")).toBeTruthy();
       });
-      expect(queryByText("Registrar Primer Movimiento")).toBeNull();
+      expect(getByText("Registrar Primer Movimiento")).toBeTruthy();
     });
   });
 
@@ -280,9 +280,9 @@ describe("MovementsListScreen y MovementDetailScreen", () => {
       });
     });
 
-    it("oculta el botón de anular para el rol warehouse", async () => {
+    it("muestra botón de anular para warehouse y lo oculta para supervisor", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "warehouse" });
-      (inventoryService.getMovementDetail as jest.Mock).mockResolvedValueOnce({
+      const completedDetail = {
         id: "mov-1",
         movement_number: 22,
         movement_type: "receipt",
@@ -296,14 +296,23 @@ describe("MovementsListScreen y MovementDetailScreen", () => {
         status: "completed",
         created_at: "2026-12-05T15:39:42.000Z",
         items: [],
-      });
+      };
+      (inventoryService.getMovementDetail as jest.Mock).mockResolvedValueOnce(completedDetail);
 
-      const { getByText, queryByText } = await render(<MovementDetailScreen />);
-
+      const whView = await render(<MovementDetailScreen />);
       await waitFor(() => {
-        expect(getByText("Movimiento #22")).toBeTruthy();
+        expect(whView.getByText("Movimiento #22")).toBeTruthy();
       });
-      expect(queryByText("Anular Movimiento")).toBeNull();
+      expect(whView.getByText("Anular Movimiento")).toBeTruthy();
+
+      (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
+      (inventoryService.getMovementDetail as jest.Mock).mockResolvedValueOnce(completedDetail);
+
+      const supView = await render(<MovementDetailScreen />);
+      await waitFor(() => {
+        expect(supView.getByText("Movimiento #22")).toBeTruthy();
+      });
+      expect(supView.queryByText("Anular Movimiento")).toBeNull();
     });
   });
 });

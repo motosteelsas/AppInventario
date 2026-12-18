@@ -62,7 +62,7 @@ describe("Módulo de Devoluciones (Listado, Registro y Detalle)", () => {
   });
 
   describe("ReturnsListScreen", () => {
-    it("renderiza devoluciones, totales por propietario y oculta botón crear a supervisor", async () => {
+    it("renderiza devoluciones, totales por propietario y permite registrar devoluciones a supervisor", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
       (returnService.getReturns as jest.Mock).mockResolvedValue([
         {
@@ -123,7 +123,7 @@ describe("Módulo de Devoluciones (Listado, Registro y Detalle)", () => {
         },
       ]);
 
-      const { getByText, queryByText } = await render(<ReturnsListScreen />);
+      const { getByText } = await render(<ReturnsListScreen />);
 
       await waitFor(() => {
         expect(getByText("#DEV-1")).toBeTruthy();
@@ -131,7 +131,7 @@ describe("Módulo de Devoluciones (Listado, Registro y Detalle)", () => {
         expect(getByText("Total Listado")).toBeTruthy();
       });
 
-      expect(queryByText("Registrar Devolución")).toBeNull();
+      expect(getByText("Registrar Devolución")).toBeTruthy();
 
       await fireEvent.press(getByText("#DEV-2"));
       expect(router.push).toHaveBeenCalledWith("/returns/ret-2");
@@ -153,12 +153,12 @@ describe("Módulo de Devoluciones (Listado, Registro y Detalle)", () => {
   });
 
   describe("NewReturnScreen", () => {
-    it("bloquea el acceso cuando el rol es supervisor", async () => {
+    it("permite el acceso a supervisor para registrar devoluciones", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
       const { getByText } = await render(<NewReturnScreen />);
 
       await waitFor(() => {
-        expect(getByText("Acceso Restringido")).toBeTruthy();
+        expect(getByText("Guardar Devolución")).toBeTruthy();
       });
     });
 
