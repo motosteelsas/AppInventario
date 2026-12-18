@@ -1,98 +1,43 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { useLocalSearchParams, router } from "expo-router";
-import { useAuth } from "@/features/auth/context/AuthContext";
-import { productService } from "@/features/products/services/productService";
-import { useFeedback } from "@/context/FeedbackContext";
-import { Edit3, AlertCircle, ArrowLeft, ShieldAlert, Tag, Layers } from "lucide-react-native";
+import { router } from "expo-router";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Edit3,
+  Layers,
+  ShieldAlert,
+  Tag,
+} from "lucide-react-native";
+import { useEditProductForm } from "@/features/products/hooks/useEditProductForm";
 
 export default function EditProductScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { role } = useAuth();
-  const { showToast } = useFeedback();
-  const [name, setName] = useState("");
-  const [brand, setBrand] = useState("");
-  const [motorcycleReference, setMotorcycleReference] = useState("");
-  const [variant, setVariant] = useState("");
-  const [salePrice, setSalePrice] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Regla estricta: Solo el Administrador puede modificar datos generales
-  const isAuthorized = role === "admin";
-
-  useEffect(() => {
-    if (!isAuthorized) {
-      setIsLoading(false);
-      return;
-    }
-
-    const loadProduct = async () => {
-      if (!id) return;
-      try {
-        setIsLoading(true);
-        const prod = await productService.getProductById(id);
-        if (prod) {
-          setName(prod.name);
-          setBrand(prod.brand || "");
-          setMotorcycleReference(prod.motorcycle_reference || "");
-          setVariant(prod.variant || "");
-          setSalePrice(prod.sale_price ? String(prod.sale_price) : "0");
-        }
-      } catch (err: any) {
-        setErrorMessage(err?.message || "Error al cargar los datos del producto.");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadProduct();
-  }, [id, isAuthorized]);
-
-  const handleUpdate = async () => {
-    if (!name.trim()) {
-      setErrorMessage("El nombre del producto es obligatorio.");
-      return;
-    }
-
-    const parsedSalePrice = salePrice.trim() ? parseFloat(salePrice) : 0;
-    if (isNaN(parsedSalePrice) || parsedSalePrice < 0) {
-      setErrorMessage("El precio de venta debe ser un número válido mayor o igual a 0.");
-      return;
-    }
-
-    setErrorMessage(null);
-    setIsSubmitting(true);
-    try {
-      await productService.updateProduct(
-        id,
-        name,
-        undefined,
-        parsedSalePrice,
-        variant,
-        brand,
-        motorcycleReference
-      );
-      showToast("Producto actualizado correctamente.", "success");
-      router.back();
-    } catch (err: any) {
-      setErrorMessage(
-        err?.message || "Ocurrió un error al actualizar los datos del producto."
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const {
+    isAuthorized,
+    isLoading,
+    isSubmitting,
+    errorMessage,
+    name,
+    setName,
+    brand,
+    setBrand,
+    motorcycleReference,
+    setMotorcycleReference,
+    variant,
+    setVariant,
+    salePrice,
+    setSalePrice,
+    handleUpdate,
+  } = useEditProductForm();
 
   if (!isAuthorized) {
     return (
@@ -102,7 +47,7 @@ export default function EditProductScreen() {
           Acceso Restringido
         </Text>
         <Text className="text-brand-gray text-xs text-center mt-1 mb-6">
-          Solo los usuarios con rol de Administrador tienen autorización para modificar datos de productos.
+          Su rol no tiene autorización para modificar datos de productos.
         </Text>
         <TouchableOpacity
           onPress={() => router.back()}

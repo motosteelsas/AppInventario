@@ -1,15 +1,35 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getCorsHeaders() {
+  const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN")?.trim() || "*";
+  return {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Vary": "Origin",
+  };
+}
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status: number,
+  corsHeaders: Record<string, string>
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
 
 export async function handleCreateUser(
   req: Request,
   createClientFn: typeof createClient = createClient
 ): Promise<Response> {
+  const corsHeaders = getCorsHeaders();
+
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -21,10 +41,11 @@ export async function handleCreateUser(
 
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Falta cabecera de autenticación" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse(
+        { error: "Falta cabecera de autenticación" },
+        401,
+        corsHeaders
+      );
     }
 
     // Cliente para validar al usuario que hace la petición
@@ -32,12 +53,12 @@ export async function handleCreateUser(
       global: { headers: { Authorization: authHeader } },
     });
 
-    const { data: { user: caller }, error: userError } = await clientUser.auth.getUser();
+    const {
+      data: { user: caller },
+      error: userError,
+    } = await clientUser.auth.getUser();
     if (userError || !caller) {
-      return new Response(JSON.stringify({ error: "No autenticado" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: "No autenticado" }, 401, corsHeaders);
     }
 
     // Cliente administrativo (solo en el servidor de la Edge Function)
@@ -50,55 +71,107 @@ export async function handleCreateUser(
       .single();
 
     if (profileError || !callerProfile || !callerProfile.is_active) {
-      return new Response(JSON.stringify({ error: "Usuario inactivo o sin perfil" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse(
+        { error: "Usuario inactivo o sin perfil" },
+        403,
+        corsHeaders
+      );
     }
 
-    const { email, password, full_name, role } = await req.json();
-
-    if (!email || !password || !full_name || !role) {
-      return new Response(JSON.stringify({ error: "Campos incompletos" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    let payload: Record<string, unknown>;
+    try {
+      payload = await req.json();
+    } catch {
+      return jsonResponse(
+        { error: "Cuerpo de solicitud JSON inválido" },
+        400,
+        corsHeaders
+      );
     }
 
-    // Reglas de seguridad según rol:
-    if (callerProfile.role === "supervisor") {
-      if (role === "admin") {
-        return new Response(JSON.stringify({ error: "Un supervisor no puede crear administradores" }), {
-          status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (role !== "supervisor" && role !== "warehouse") {
-        return new Response(JSON.stringify({ error: "Rol no permitido" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-    } else if (callerProfile.role !== "admin") {
-      return new Response(JSON.stringify({ error: "Permiso denegado: rol no autorizado para crear usuarios" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const email = String(payload?.email ?? "").trim().toLowerCase();
+    const password = typeof payload?.password === "string" ? payload.password : "";
+    const fullName = String(payload?.full_name ?? "").trim();
+    const role = String(payload?.role ?? "").trim();
+
+    if (!email || !password || !fullName || !role) {
+      return jsonResponse({ error: "Campos incompletos" }, 400, corsHeaders);
+    }
+
+    // Regla estricta: únicamente el Administrador puede crear usuarios
+    if (callerProfile.role !== "admin") {
+      return jsonResponse(
+        { error: "Permiso denegado: solo el Administrador puede crear usuarios" },
+        403,
+        corsHeaders
+      );
+    }
+
+    if (!EMAIL_REGEX.test(email)) {
+      return jsonResponse(
+        { error: "El correo electrónico no tiene un formato válido" },
+        400,
+        corsHeaders
+      );
+    }
+
+    if (fullName.length < 2) {
+      return jsonResponse(
+        { error: "El nombre completo debe tener al menos 2 caracteres" },
+        400,
+        corsHeaders
+      );
+    }
+
+    if (password.length < 6) {
+      return jsonResponse(
+        { error: "La contraseña debe tener al menos 6 caracteres" },
+        400,
+        corsHeaders
+      );
+    }
+
+    if (role !== "admin" && role !== "supervisor" && role !== "warehouse") {
+      return jsonResponse({ error: "Rol no permitido" }, 400, corsHeaders);
     }
 
     // Crear usuario en Auth
-    const { data: newUser, error: createError } = await adminClient.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { full_name, role },
-    });
+    const { data: newUser, error: createError } =
+      await adminClient.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName },
+      });
 
     if (createError) {
-      return new Response(JSON.stringify({ error: createError.message }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return jsonResponse({ error: createError.message }, 400, corsHeaders);
+    }
+
+    // Garantizar explícitamente el rol seleccionado en public.profiles
+    const { error: profileUpsertError } = await adminClient
+      .from("profiles")
+      .upsert(
+        {
+          id: newUser.user.id,
+          email: newUser.user.email ?? email,
+          full_name: fullName,
+          role,
+          is_active: true,
+        },
+        { onConflict: "id" }
+      );
+
+    if (profileUpsertError) {
+      return jsonResponse(
+        {
+          error:
+            "Usuario creado en autenticación pero falló la asignación del rol en perfil: " +
+            profileUpsertError.message,
+        },
+        500,
+        corsHeaders
+      );
     }
 
     // Registrar en auditoría
@@ -107,23 +180,25 @@ export async function handleCreateUser(
       action: "ADMIN_CREATE_USER",
       entity_type: "profiles",
       entity_id: newUser.user.id,
-      new_values: { email, full_name, role },
+      new_values: { email, full_name: fullName, role },
     });
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         id: newUser.user.id,
         email: newUser.user.email,
-        full_name,
+        full_name: fullName,
         role,
-      }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      },
+      200,
+      corsHeaders
     );
   } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message || "Error interno del servidor" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse(
+      { error: err?.message || "Error interno del servidor" },
+      500,
+      corsHeaders
+    );
   }
 }
 

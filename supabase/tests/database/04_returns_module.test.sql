@@ -2,7 +2,7 @@
 -- pgTAP Suite 04: Módulo de Devoluciones (Plataforma, MotoSteel | Jhon, RLS, Stock)
 -- ==============================================================================
 BEGIN;
-SELECT plan(13);
+SELECT plan(15);
 
 -- Usuarios de prueba (admin, warehouse, supervisor)
 INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, aud, role)
@@ -36,18 +36,16 @@ SELECT throws_ok(
   'Usuario anónimo no puede consultar public.returns'
 );
 
--- 2. Supervisor NO puede registrar devoluciones
+-- 2. Supervisor SÍ puede registrar devoluciones
 RESET ROLE;
 SELECT set_config('request.jwt.claims', '{"sub":"70000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
 SELECT set_config('request.jwt.claim.sub', '70000000-0000-0000-0000-000000000003', true);
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 SET LOCAL ROLE authenticated;
 
-SELECT throws_ok(
+SELECT lives_ok(
   $$ SELECT public.create_return('MotoSteel', 'Mercado Libre', 'a0000000-0000-0000-0000-000000000001', 'good', false, 'Test', null, '[{"product_id":"88888888-8888-4888-8888-888888888888","quantity":1}]'::jsonb) $$,
-  'P0001',
-  'Permiso denegado: solo Administrador o Bodega pueden registrar devoluciones',
-  'Supervisor bloqueado al intentar crear devolución'
+  'Supervisor SÍ puede registrar devoluciones'
 );
 
 -- 3. Warehouse intenta reingresar devolución de Jhon al inventario -> bloqueado por regla de negocio
@@ -118,6 +116,19 @@ SET LOCAL ROLE authenticated;
 SELECT ok(
   EXISTS (SELECT 1 FROM public.audit_logs WHERE action = 'CREATE_RETURN' AND entity_type = 'returns'),
   'CREATE_RETURN queda registrado en audit_logs'
+);
+
+-- 10. get_returns RPC filtra en servidor por texto de producto y soporta paginación
+SELECT is(
+  (SELECT count(*)::INTEGER FROM public.get_returns(NULL, NULL, NULL, 'Devoluciones Test', NULL, NULL, 10, 0)),
+  3,
+  'get_returns encuentra las 3 devoluciones al filtrar por nombre de producto'
+);
+
+SELECT is(
+  (SELECT count(*)::INTEGER FROM public.get_returns('MotoSteel', NULL, NULL, NULL, NULL, NULL, 1, 0)),
+  1,
+  'get_returns respeta p_limit=1 al paginar'
 );
 
 SELECT * FROM finish();

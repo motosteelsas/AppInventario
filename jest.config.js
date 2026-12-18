@@ -25,7 +25,6 @@ module.exports = {
     "src/**/*.{ts,tsx}",
     "app/**/*.{ts,tsx}",
     "!src/types/**",
-    "!src/tests/**",
     "!src/lib/supabase.ts",
     "!app/**/_layout.tsx",
     "!**/*.d.ts",

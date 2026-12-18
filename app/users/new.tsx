@@ -14,7 +14,10 @@ import { userService } from "@/features/users/services/userService";
 import { UserRole } from "@/types/database";
 import { router } from "expo-router";
 import { useFeedback } from "@/context/FeedbackContext";
-import { ArrowLeft, UserPlus, ShieldAlert, CheckCircle2 } from "lucide-react-native";
+import { ArrowLeft, UserPlus, ShieldAlert } from "lucide-react-native";
+import { PasswordInputField } from "@/features/auth/components/PasswordInputField";
+import { ROLE_UI_OPTIONS } from "@/features/users/constants/roleUi";
+import { hasPermission } from "@/constants/permissions";
 
 export default function NewUserScreen() {
   const { role: currentRole } = useAuth();
@@ -22,17 +25,21 @@ export default function NewUserScreen() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [selectedRole, setSelectedRole] = useState<UserRole>("warehouse");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Regla estricta:
-  // - Admin puede crear Admin, Supervisor y Warehouse.
-  // - Supervisor SOLO puede crear Supervisor y Warehouse (NUNCA Admin).
-  const isSupervisor = currentRole === "supervisor";
+  // Regla estricta: únicamente el Administrador puede crear usuarios
+  const isAuthorized = hasPermission(currentRole, "users:create");
 
   const handleCreate = async () => {
+    if (!isAuthorized) {
+      setErrorMessage("Solo el Administrador tiene autorización para crear usuarios.");
+      return;
+    }
+
     if (!fullName.trim() || !email.trim() || !password) {
       setErrorMessage("Por favor complete todos los campos obligatorios.");
       return;
@@ -40,11 +47,6 @@ export default function NewUserScreen() {
 
     if (password.length < 6) {
       setErrorMessage("La contraseña debe tener al menos 6 caracteres.");
-      return;
-    }
-
-    if (isSupervisor && selectedRole === "admin") {
-      setErrorMessage("Un supervisor no tiene autorización para crear usuarios administradores.");
       return;
     }
 
@@ -69,6 +71,26 @@ export default function NewUserScreen() {
       setIsSubmitting(false);
     }
   };
+
+  if (!isAuthorized) {
+    return (
+      <View className="flex-1 bg-brand-surface items-center justify-center p-6">
+        <ShieldAlert size={48} color="#DC2626" />
+        <Text className="text-brand-black font-black text-xl mt-3 text-center">
+          Acceso Denegado
+        </Text>
+        <Text className="text-brand-gray text-xs text-center mt-1 mb-6">
+          Solo el Administrador tiene autorización para crear usuarios del sistema.
+        </Text>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          className="bg-brand-black px-6 py-3 rounded-xl"
+        >
+          <Text className="text-white font-bold text-xs">Regresar</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -137,19 +159,19 @@ export default function NewUserScreen() {
           </View>
 
           {/* Contraseña temporal */}
-          <View className="mb-4">
-            <Text className="text-xs font-bold text-brand-black uppercase tracking-wider mb-2">
-              Contraseña de Acceso *
-            </Text>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Mínimo 6 caracteres"
-              placeholderTextColor="#9CA3AF"
-              secureTextEntry
-              className="border border-brand-border rounded-xl px-4 py-3 bg-gray-50 text-brand-black text-sm"
-            />
-          </View>
+          <PasswordInputField
+            label="Contraseña de Acceso *"
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Mínimo 6 caracteres"
+            visible={showPassword}
+            onToggleVisible={() => setShowPassword((prev) => !prev)}
+            showLabel="Mostrar contraseña"
+            hideLabel="Ocultar contraseña"
+            showLeftIcon={false}
+            labelClassName="text-xs font-bold text-brand-black uppercase tracking-wider mb-2"
+            inputRowClassName="flex-row items-center border border-brand-border rounded-xl px-4 py-2.5 bg-gray-50"
+          />
 
           {/* Selección de Rol */}
           <View className="mb-6">
@@ -157,40 +179,28 @@ export default function NewUserScreen() {
               Rol del Empleado *
             </Text>
             <View className="flex-row gap-2">
-              {!isSupervisor && (
-                <TouchableOpacity
-                  onPress={() => setSelectedRole("admin")}
-                  className={`flex-1 py-3 rounded-xl items-center border ${
-                    selectedRole === "admin" ? "bg-red-50 border-red-500" : "bg-white border-brand-border"
-                  }`}
-                >
-                  <Text className={`text-xs font-bold ${selectedRole === "admin" ? "text-red-700" : "text-brand-black"}`}>
-                    Admin
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                onPress={() => setSelectedRole("supervisor")}
-                className={`flex-1 py-3 rounded-xl items-center border ${
-                  selectedRole === "supervisor" ? "bg-gray-100 border-gray-500" : "bg-white border-brand-border"
-                }`}
-              >
-                <Text className={`text-xs font-bold ${selectedRole === "supervisor" ? "text-brand-black" : "text-brand-gray"}`}>
-                  Supervisor
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setSelectedRole("warehouse")}
-                className={`flex-1 py-3 rounded-xl items-center border ${
-                  selectedRole === "warehouse" ? "bg-blue-50 border-blue-500" : "bg-white border-brand-border"
-                }`}
-              >
-                <Text className={`text-xs font-bold ${selectedRole === "warehouse" ? "text-blue-700" : "text-brand-gray"}`}>
-                  Bodega
-                </Text>
-              </TouchableOpacity>
+              {ROLE_UI_OPTIONS.map((opt) => {
+                const isSelected = selectedRole === opt.role;
+                return (
+                  <TouchableOpacity
+                    key={opt.role}
+                    onPress={() => setSelectedRole(opt.role)}
+                    className={`flex-1 py-3 rounded-xl items-center border ${
+                      isSelected
+                        ? opt.selectorActiveBgClass
+                        : "bg-white border-brand-border"
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-bold ${
+                        isSelected ? opt.activeTextClass : opt.inactiveTextClass
+                      }`}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
 

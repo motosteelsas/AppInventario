@@ -13,7 +13,8 @@ import {
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { translateAuthError } from "@/utils/authError";
 import { router } from "expo-router";
-import { ShieldAlert, Mail, Lock, LogIn, Eye, EyeOff } from "lucide-react-native";
+import { ShieldAlert, Mail, LogIn } from "lucide-react-native";
+import { PasswordInputField } from "@/features/auth/components/PasswordInputField";
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
@@ -113,39 +114,19 @@ export default function LoginScreen() {
           </View>
 
           {/* Campo Contraseña */}
-          <View className="mb-6">
-            <Text className="text-xs font-semibold text-brand-black uppercase tracking-wider mb-2">
-              Contraseña
-            </Text>
-            <View className="flex-row items-center border border-brand-border rounded-xl px-3 py-2.5 bg-gray-50 focus:border-brand-black">
-              <Lock size={18} color="#6B7280" />
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                placeholder="••••••••"
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry={!showPassword}
-                autoComplete="current-password"
-                className="flex-1 ml-2 text-brand-black text-sm"
-              />
-              <TouchableOpacity
-                onPress={() => setShowPassword((prev) => !prev)}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
-                }
-                testID="toggle-password-visibility"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                className="ml-2 p-1 cursor-pointer"
-              >
-                {showPassword ? (
-                  <EyeOff size={18} color="#6B7280" />
-                ) : (
-                  <Eye size={18} color="#6B7280" />
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
+          <PasswordInputField
+            label="Contraseña"
+            value={password}
+            onChangeText={setPassword}
+            placeholder="••••••••"
+            visible={showPassword}
+            onToggleVisible={() => setShowPassword((prev) => !prev)}
+            showLabel="Mostrar contraseña"
+            hideLabel="Ocultar contraseña"
+            toggleTestID="toggle-password-visibility"
+            autoComplete="current-password"
+            containerClassName="mb-6"
+          />
 
           {/* Botón Ingresar */}
           <TouchableOpacity
@@ -165,8 +146,8 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
-          {/* Enlaces de Recuperar y Registrarse */}
-          <View className="mt-4 gap-2 items-center">
+          {/* Enlace de Recuperar Contraseña */}
+          <View className="mt-4 items-center">
             <TouchableOpacity
               onPress={() => router.push("/(auth)/forgot-password")}
               className="py-1"
@@ -175,22 +156,13 @@ export default function LoginScreen() {
                 ¿Olvidó su contraseña? Recupérela aquí
               </Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => router.push("/(auth)/register")}
-              className="py-1"
-            >
-              <Text className="text-yellow-700 font-bold text-xs hover:underline">
-                ¿No tienes cuenta? Regístrate aquí
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
 
         {/* Aviso de seguridad */}
         <View className="mt-8 items-center">
           <Text className="text-brand-gray text-xs text-center">
-            Acceso auditado y registrado bajo políticas de seguridad interna.
+            Acceso auditado y registrado bajo políticas de seguridad interna. El alta de usuarios es gestionada por el Administrador.
           </Text>
         </View>
       </ScrollView>

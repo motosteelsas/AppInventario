@@ -41,17 +41,15 @@ SELECT is(
   'get_inventory respeta p_limit = 1 en primera página'
 );
 
--- 4. Supervisor no puede crear bodegas
+-- 4. Supervisor SÍ puede crear bodegas vía RPC
 SELECT set_config('request.jwt.claims', '{"sub":"71000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
 SELECT set_config('request.jwt.claim.sub', '71000000-0000-0000-0000-000000000003', true);
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 SET LOCAL ROLE authenticated;
 
-SELECT throws_ok(
-  $$ SELECT public.create_warehouse('Bodega Ilegal', 'No permitido') $$,
-  'P0001',
-  'Permiso denegado: solo el Administrador puede crear bodegas',
-  'Supervisor no puede crear bodegas'
+SELECT ok(
+  (public.create_warehouse('Bodega Supervisor Test', 'Sede supervisión')->>'id') IS NOT NULL,
+  'Supervisor puede crear bodegas correctamente vía RPC'
 );
 
 -- 5. Admin crea segunda bodega "Bodega Norte Test"
@@ -66,14 +64,14 @@ SELECT ok(
   'Admin crea segunda bodega correctamente vía RPC'
 );
 
--- 6. Supervisor no puede ejecutar traslados
+-- 6. Supervisor SÍ puede ejecutar traslados
 RESET ROLE;
 SELECT set_config('request.jwt.claims', '{"sub":"71000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
 SELECT set_config('request.jwt.claim.sub', '71000000-0000-0000-0000-000000000003', true);
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 SET LOCAL ROLE authenticated;
 
-SELECT throws_ok(
+SELECT lives_ok(
   $$
     SELECT public.transfer_inventory(
       'a0000000-0000-0000-0000-000000000001',
@@ -84,9 +82,7 @@ SELECT throws_ok(
       '[{"product_id":"89000000-0000-0000-0000-000000000001","quantity":1}]'::jsonb
     )
   $$,
-  'P0001',
-  NULL,
-  'Supervisor bloqueado al intentar trasladar inventario'
+  'Supervisor puede trasladar inventario'
 );
 
 -- 7 y 8. Warehouse: rechaza traslado a misma bodega y stock insuficiente
@@ -166,19 +162,25 @@ SELECT is(
   (SELECT quantity::NUMERIC(14,4) FROM public.inventory
    WHERE product_id = '89000000-0000-0000-0000-000000000001'
      AND warehouse_id = 'a0000000-0000-0000-0000-000000000001'),
-  6.0000::NUMERIC(14,4),
-  'Traslado descuenta 4 unidades en bodega origen (10 -> 6)'
+  5.0000::NUMERIC(14,4),
+  'Traslados descuentan 5 unidades totales en bodega origen (10 -> 5)'
 );
 
 SELECT is(
   (SELECT quantity::NUMERIC(14,4) FROM public.inventory
    WHERE product_id = '89000000-0000-0000-0000-000000000001'
      AND warehouse_id = (SELECT id FROM public.warehouses WHERE name = 'Bodega Norte Test' LIMIT 1)),
-  4.0000::NUMERIC(14,4),
-  'Traslado acredita 4 unidades en bodega destino'
+  5.0000::NUMERIC(14,4),
+  'Traslados acreditan 5 unidades totales en bodega destino'
 );
 
--- 11. Warehouse NO puede anular movimientos (solo Admin)
+-- 11. Supervisor NO puede anular movimientos (tampoco puede eliminar)
+RESET ROLE;
+SELECT set_config('request.jwt.claims', '{"sub":"71000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
+SELECT set_config('request.jwt.claim.sub', '71000000-0000-0000-0000-000000000003', true);
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SET LOCAL ROLE authenticated;
+
 SELECT throws_ok(
   $$
     SELECT public.cancel_inventory_movement(
@@ -187,8 +189,8 @@ SELECT throws_ok(
     )
   $$,
   'P0001',
-  'Permiso denegado: solo el Administrador puede anular movimientos de inventario',
-  'Warehouse no puede anular movimientos'
+  'Permiso denegado: el rol supervisor no puede anular movimientos de inventario',
+  'Supervisor no puede anular movimientos'
 );
 
 -- 12, 13 y 14. Admin anula entrada y salida correctamente, rechaza motivo corto y rechaza doble anulación

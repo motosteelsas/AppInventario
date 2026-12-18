@@ -14,7 +14,7 @@ test.describe("Flujos E2E Web: Inventario, Entradas, Salidas y Traslados", () =>
     await setupSafeSupabaseMock(page, state);
 
     await loginAs(page, E2E_CONFIG.warehouseEmail, E2E_CONFIG.warehousePassword);
-    await expect(page.getByText("Operaciones de Inventario")).toBeVisible();
+    await expect(page.getByText("Bomba delantera 3D").first()).toBeVisible();
 
     // 7. Consulta de existencias (Stock)
     await page.getByText("Stock", { exact: true }).first().click();

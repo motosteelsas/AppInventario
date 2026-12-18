@@ -120,6 +120,42 @@ describe("authService y userService", () => {
       ).rejects.toThrow("Un supervisor no puede crear administradores");
     });
 
+    it("traduce Failed to fetch a un mensaje claro en español cuando falla la red o no está desplegada la Edge Function", async () => {
+      (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
+        data: { session: { access_token: "jwt-admin-token" } },
+      });
+
+      globalThis.fetch = jest.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")) as any;
+
+      await expect(
+        userService.createUser({
+          email: "bodega@motosteel.com",
+          password: "Password123!",
+          full_name: "Operador Bodega",
+          role: "warehouse",
+        })
+      ).rejects.toThrow("No se pudo conectar con el servicio de creación de usuarios.");
+    });
+
+    it("traduce AbortError por timeout a un mensaje amigable en español", async () => {
+      (supabase.auth.getSession as jest.Mock).mockResolvedValueOnce({
+        data: { session: { access_token: "jwt-admin-token" } },
+      });
+
+      const abortErr = new Error("The operation was aborted");
+      abortErr.name = "AbortError";
+      globalThis.fetch = jest.fn().mockRejectedValueOnce(abortErr) as any;
+
+      await expect(
+        userService.createUser({
+          email: "bodega@motosteel.com",
+          password: "Password123!",
+          full_name: "Operador Bodega",
+          role: "warehouse",
+        })
+      ).rejects.toThrow("La solicitud tardó demasiado.");
+    });
+
     it("actualiza rol y desactiva usuario mediante sus RPCs seguras", async () => {
       (supabase.rpc as jest.Mock)
         .mockResolvedValueOnce({ data: true, error: null })
@@ -147,6 +183,20 @@ describe("authService y userService", () => {
 
       expect(supabase.from).toHaveBeenCalledWith("audit_logs");
       expect(rangeMock).toHaveBeenCalledWith(30, 59);
+    });
+
+    it("aplica un límite explícito de 100 por defecto al consultar getUserMovements", async () => {
+      const limitMock = jest.fn().mockResolvedValueOnce({ data: [], error: null });
+      const orderMock = jest.fn().mockReturnValueOnce({ limit: limitMock });
+      const eqMock = jest.fn().mockReturnValueOnce({ order: orderMock });
+      const selectMock = jest.fn().mockReturnValueOnce({ eq: eqMock });
+      (supabase.from as jest.Mock).mockReturnValueOnce({ select: selectMock });
+
+      await userService.getUserMovements("u-123");
+
+      expect(supabase.from).toHaveBeenCalledWith("inventory_movements");
+      expect(eqMock).toHaveBeenCalledWith("user_id", "u-123");
+      expect(limitMock).toHaveBeenCalledWith(100);
     });
   });
 });

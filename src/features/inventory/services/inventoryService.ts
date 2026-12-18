@@ -1,150 +1,26 @@
 import { supabase } from "@/lib/supabase";
 import { MovementType } from "@/types/database";
+import { warehouseService } from "@/features/inventory/services/warehouseService";
+import type {
+  CancelMovementResult,
+  CreateMovementPayload,
+  FullMovementDetail,
+  InventoryMovementListItem,
+  MovementDetailItem,
+  TransferInventoryPayload,
+  TransferInventoryResult,
+} from "@/features/inventory/types/inventory.types";
 
-export interface MovementItemPayload {
-  product_id: string;
-  quantity: number;
-  unit_cost?: number;
-}
+export * from "@/features/inventory/types/inventory.types";
 
-export interface CreateMovementPayload {
-  movement_type: MovementType;
-  warehouse_id: string;
-  reference?: string;
-  notes?: string;
-  idempotency_key?: string;
-  items: MovementItemPayload[];
-}
-
-export interface InventoryMovementListItem {
-  id: string;
-  movement_number: number;
-  movement_type: MovementType;
-  warehouse_id: string;
-  warehouse_name: string;
-  user_id: string;
-  user_name: string;
-  reference: string | null;
-  notes: string | null;
-  status: string;
-  created_at: string;
-  total_items: number;
-  total_movement_cost: number;
-}
-
-export interface MovementDetailItem {
-  id: string;
-  product_id: string;
-  product_name: string;
-  quantity: number;
-  unit_cost: number;
-  total_cost: number;
-}
-
-export interface WarehouseItem {
-  id: string;
-  name: string;
-  description: string | null;
-  is_active: boolean;
-}
-
-export interface TransferItemPayload {
-  product_id: string;
-  quantity: number;
-}
-
-export interface TransferInventoryPayload {
-  from_warehouse_id: string;
-  to_warehouse_id: string;
-  reference?: string;
-  notes?: string;
-  idempotency_key?: string;
-  items: TransferItemPayload[];
-}
-
-export interface CancelMovementResult {
-  cancelled_movement_id: string;
-  cancelled_movement_number: number;
-  reversal_movement_id: string;
-  reversal_movement_number: number;
-  status: string;
-}
-
-export interface TransferInventoryResult {
-  out_movement_id: string;
-  out_movement_number: number;
-  in_movement_id: string;
-  in_movement_number?: number;
-  is_duplicate: boolean;
-}
-
-export interface FullMovementDetail {
-  id: string;
-  movement_number: number;
-  movement_type: MovementType;
-  warehouse_id: string;
-  warehouse_name: string;
-  user_id: string;
-  user_name: string;
-  user_email: string;
-  reference: string | null;
-  notes: string | null;
-  status: string;
-  cancelled_by?: string | null;
-  cancelled_by_name?: string | null;
-  cancelled_at?: string | null;
-  cancellation_reason?: string | null;
-  related_movement_id?: string | null;
-  created_at: string;
-  items: MovementDetailItem[];
+function trimOrNull(value?: string): string | null {
+  return value && value.trim() !== "" ? value.trim() : null;
 }
 
 export const inventoryService = {
-  // Obtener la bodega activa por defecto (inicialmente Bodega Principal)
-  async getDefaultWarehouse() {
-    const { data, error } = await supabase
-      .from("warehouses")
-      .select("id, name, description, is_active")
-      .eq("is_active", true)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .single();
-
-    if (error) {
-      console.error("Error al obtener bodega por defecto:", error);
-      throw error;
-    }
-    return data;
-  },
-
-  // Listar todas las bodegas activas para traslados y filtros multi-bodega
-  async getActiveWarehouses(): Promise<WarehouseItem[]> {
-    const { data, error } = await supabase
-      .from("warehouses")
-      .select("id, name, description, is_active")
-      .eq("is_active", true)
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      console.error("Error al listar bodegas activas:", error);
-      throw error;
-    }
-    return (data || []) as WarehouseItem[];
-  },
-
-  // Crear una nueva bodega (solo Admin mediante RPC segura)
-  async createWarehouse(name: string, description?: string): Promise<WarehouseItem> {
-    const { data, error } = await supabase.rpc("create_warehouse", {
-      p_name: name.trim(),
-      p_description: description && description.trim() !== "" ? description.trim() : null,
-    });
-
-    if (error) {
-      console.error("Error al crear bodega:", error);
-      throw error;
-    }
-    return data as WarehouseItem;
-  },
+  getDefaultWarehouse: warehouseService.getDefaultWarehouse,
+  getActiveWarehouses: warehouseService.getActiveWarehouses,
+  createWarehouse: warehouseService.createWarehouse,
 
   // Anular un movimiento mediante contramovimiento atómico (solo Admin)
   async cancelInventoryMovement(
@@ -170,9 +46,8 @@ export const inventoryService = {
     const { data, error } = await supabase.rpc("transfer_inventory", {
       p_from_warehouse_id: payload.from_warehouse_id,
       p_to_warehouse_id: payload.to_warehouse_id,
-      p_reference:
-        payload.reference && payload.reference.trim() !== "" ? payload.reference.trim() : null,
-      p_notes: payload.notes && payload.notes.trim() !== "" ? payload.notes.trim() : null,
+      p_reference: trimOrNull(payload.reference),
+      p_notes: trimOrNull(payload.notes),
       p_idempotency_key: payload.idempotency_key || null,
       p_items: payload.items,
     });
@@ -189,8 +64,8 @@ export const inventoryService = {
     const { data, error } = await supabase.rpc("create_inventory_movement", {
       p_movement_type: payload.movement_type,
       p_warehouse_id: payload.warehouse_id,
-      p_reference: payload.reference && payload.reference.trim() !== "" ? payload.reference.trim() : null,
-      p_notes: payload.notes && payload.notes.trim() !== "" ? payload.notes.trim() : null,
+      p_reference: trimOrNull(payload.reference),
+      p_notes: trimOrNull(payload.notes),
       p_idempotency_key: payload.idempotency_key || null,
       p_items: payload.items,
     });
@@ -214,7 +89,8 @@ export const inventoryService = {
   }): Promise<InventoryMovementListItem[]> {
     let query = supabase
       .from("inventory_movements")
-      .select(`
+      .select(
+        `
         id,
         movement_number,
         movement_type,
@@ -227,29 +103,25 @@ export const inventoryService = {
         warehouses:warehouse_id (name),
         profiles:user_id (full_name),
         inventory_movement_items (id, total_cost)
-      `)
+      `
+      )
       .order("created_at", { ascending: false });
 
     if (filters?.type && filters.type !== "all") {
       query = query.eq("movement_type", filters.type);
     }
-
     if (filters?.userId) {
       query = query.eq("user_id", filters.userId);
     }
-
     if (filters?.warehouseId) {
       query = query.eq("warehouse_id", filters.warehouseId);
     }
-
     if (filters?.startDate) {
       query = query.gte("created_at", filters.startDate);
     }
-
     if (filters?.endDate) {
       query = query.lte("created_at", filters.endDate);
     }
-
     if (typeof filters?.limit === "number") {
       const offset = Math.max(filters.offset ?? 0, 0);
       query = query.range(offset, offset + Math.max(filters.limit, 1) - 1);
@@ -287,10 +159,13 @@ export const inventoryService = {
   },
 
   // Consultar detalle completo de un movimiento
-  async getMovementDetail(movementId: string): Promise<FullMovementDetail | null> {
+  async getMovementDetail(
+    movementId: string
+  ): Promise<FullMovementDetail | null> {
     const { data, error } = await supabase
       .from("inventory_movements")
-      .select(`
+      .select(
+        `
         id,
         movement_number,
         movement_type,
@@ -315,7 +190,8 @@ export const inventoryService = {
           total_cost,
           products:product_id (name)
         )
-      `)
+      `
+      )
       .eq("id", movementId)
       .single();
 
@@ -324,16 +200,16 @@ export const inventoryService = {
       return null;
     }
 
-    const items: MovementDetailItem[] = (data.inventory_movement_items || []).map(
-      (it: any) => ({
-        id: it.id,
-        product_id: it.product_id,
-        product_name: it.products?.name || "Producto",
-        quantity: Number(it.quantity),
-        unit_cost: Number(it.unit_cost),
-        total_cost: Number(it.total_cost),
-      })
-    );
+    const items: MovementDetailItem[] = (
+      data.inventory_movement_items || []
+    ).map((it: any) => ({
+      id: it.id,
+      product_id: it.product_id,
+      product_name: it.products?.name || "Producto",
+      quantity: Number(it.quantity),
+      unit_cost: Number(it.unit_cost),
+      total_cost: Number(it.total_cost),
+    }));
 
     return {
       id: data.id,

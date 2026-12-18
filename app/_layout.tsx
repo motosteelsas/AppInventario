@@ -9,6 +9,10 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { WebHeader } from "@/components/WebHeader";
 import { MobileNavBar } from "@/components/MobileNavBar";
 import { FeedbackProvider } from "@/context/FeedbackContext";
+import {
+  getHomeRouteForRole,
+  getUnauthorizedRedirectRoute,
+} from "@/constants/permissions";
 
 function NavigationGate({ children }: { children: React.ReactNode }) {
   const { session, profile, role, isLoading, isPasswordRecovery } = useAuth();
@@ -35,19 +39,13 @@ function NavigationGate({ children }: { children: React.ReactNode }) {
       }
     } else {
       if ((inAuthGroup && !isResetPasswordRoute) || segments[0] === undefined) {
-        if (role === "admin") {
-          router.replace("/(admin)");
-        } else if (role === "supervisor") {
-          router.replace("/(supervisor)");
-        } else if (role === "warehouse") {
-          router.replace("/(warehouse)");
+        if (role) {
+          router.replace(getHomeRouteForRole(role) as any);
         }
       } else {
-        const currentGroup = segments[0];
-        if (currentGroup === "(admin)" && role !== "admin") {
-          router.replace(role === "supervisor" ? "/(supervisor)" : "/(warehouse)");
-        } else if (currentGroup === "(supervisor)" && role !== "supervisor" && role !== "admin") {
-          router.replace("/(warehouse)");
+        const redirectRoute = getUnauthorizedRedirectRoute(role, segments[0]);
+        if (redirectRoute) {
+          router.replace(redirectRoute as any);
         }
       }
     }
@@ -97,7 +95,6 @@ export default function RootLayout() {
                 <Stack.Screen name="(auth)" options={{ headerShown: false }} />
                 <Stack.Screen name="(admin)" options={{ headerShown: false }} />
                 <Stack.Screen name="(supervisor)" options={{ headerShown: false }} />
-                <Stack.Screen name="(warehouse)" options={{ headerShown: false }} />
                 <Stack.Screen name="index" options={{ headerShown: false }} />
                 <Stack.Screen name="products" options={{ headerShown: false }} />
                 <Stack.Screen name="inventory" options={{ headerShown: false }} />

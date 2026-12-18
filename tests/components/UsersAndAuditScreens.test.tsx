@@ -10,6 +10,7 @@ jest.mock("@/features/users/services/userService", () => ({
     getUserMovements: jest.fn(),
     updateUserRole: jest.fn(),
     deactivateUser: jest.fn(),
+    reactivateUser: jest.fn(),
     getAuditLogs: jest.fn(),
   },
 }));
@@ -79,17 +80,33 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
       await fireEvent.press(getByText("Auditoría"));
       expect(router.push).toHaveBeenCalledWith("/users/audit-logs");
     });
+
+    it("muestra lista y Auditoría en solo lectura para Supervisor (sin Nuevo Usuario)", async () => {
+      (useAuth as jest.Mock).mockReturnValue({
+        role: "supervisor",
+        user: { id: "u-sup" },
+      });
+      (userService.getUsers as jest.Mock).mockResolvedValueOnce([]);
+
+      const { getByText, queryByText } = await render(<UsersListScreen />);
+
+      await waitFor(() => {
+        expect(getByText("Auditoría")).toBeTruthy();
+      });
+      expect(queryByText("Nuevo Usuario")).toBeNull();
+    });
   });
 
   describe("NewUserScreen", () => {
-    it("oculta la opción Admin cuando el creador es Supervisor", async () => {
+    it("deniega el acceso cuando el creador es Supervisor", async () => {
       (useAuth as jest.Mock).mockReturnValue({ role: "supervisor" });
 
-      const { queryByText, getByText } = await render(<NewUserScreen />);
+      const { getByText } = await render(<NewUserScreen />);
 
-      expect(queryByText("Admin")).toBeNull();
-      expect(getByText("Supervisor")).toBeTruthy();
-      expect(getByText("Bodega")).toBeTruthy();
+      expect(getByText("Acceso Denegado")).toBeTruthy();
+      expect(
+        getByText("Solo el Administrador tiene autorización para crear usuarios del sistema.")
+      ).toBeTruthy();
     });
 
     it("valida campos obligatorios, longitud de contraseña y crea usuario como Admin", async () => {
@@ -168,17 +185,17 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
       expect(queryByText("Desactivar Cuenta de Usuario")).toBeNull();
     });
 
-    it("impide a un supervisor editar o desactivar a un usuario Administrador", async () => {
-      (useLocalSearchParams as jest.Mock).mockReturnValue({ id: "u-admin" });
+    it("impide a un supervisor editar roles o desactivar cuentas de cualquier usuario", async () => {
+      (useLocalSearchParams as jest.Mock).mockReturnValue({ id: "u-wh" });
       (useAuth as jest.Mock).mockReturnValue({
         role: "supervisor",
         user: { id: "u-sup" },
       });
       (userService.getUserById as jest.Mock).mockResolvedValueOnce({
-        id: "u-admin",
-        full_name: "Admin Jefe",
-        email: "jefe@motosteel.com",
-        role: "admin",
+        id: "u-wh",
+        full_name: "Operador Bodega",
+        email: "op@motosteel.com",
+        role: "warehouse",
         is_active: true,
         created_at: "2026-12-05T15:00:00.000Z",
       });
@@ -187,7 +204,7 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
       const { getByText, queryByText } = await render(<UserDetailScreen />);
 
       await waitFor(() => {
-        expect(getByText("Admin Jefe")).toBeTruthy();
+        expect(getByText("Operador Bodega")).toBeTruthy();
       });
       expect(queryByText("Asignar Rol")).toBeNull();
       expect(queryByText("Desactivar Cuenta de Usuario")).toBeNull();
@@ -246,10 +263,53 @@ describe("Módulo de Usuarios y Auditoría (RBAC completo)", () => {
         expect(userService.deactivateUser).toHaveBeenCalledWith("u-target");
       });
     });
+
+    it("permite a Admin reactivar un usuario inactivo con confirmación", async () => {
+      (useLocalSearchParams as jest.Mock).mockReturnValue({ id: "u-inactive" });
+      (useAuth as jest.Mock).mockReturnValue({
+        role: "admin",
+        user: { id: "u-admin" },
+      });
+      (userService.getUserById as jest.Mock).mockResolvedValue({
+        id: "u-inactive",
+        full_name: "Marta Inactiva",
+        email: "marta@motosteel.com",
+        role: "warehouse",
+        is_active: false,
+        created_at: "2026-12-05T15:39:00.000Z",
+      });
+      (userService.getUserMovements as jest.Mock).mockResolvedValue([]);
+      (userService.reactivateUser as jest.Mock).mockResolvedValueOnce(true);
+
+      const { getByText } = await render(<UserDetailScreen />);
+
+      await waitFor(() => {
+        expect(getByText("Marta Inactiva")).toBeTruthy();
+        expect(getByText("Reactivar Cuenta de Usuario")).toBeTruthy();
+      });
+
+      await fireEvent.press(getByText("Reactivar Cuenta de Usuario"));
+      await waitFor(() =>
+        expect(getByText("Confirmar Reactivación de Cuenta")).toBeTruthy()
+      );
+      await fireEvent.press(getByText("Reactivar"));
+
+      await waitFor(() => {
+        expect(userService.reactivateUser).toHaveBeenCalledWith("u-inactive");
+      });
+    });
   });
 
   describe("AuditLogsScreen", () => {
+    it("deniega acceso al rol warehouse", async () => {
+      (useAuth as jest.Mock).mockReturnValue({ role: "warehouse" });
+      const { getByText } = await render(<AuditLogsScreen />);
+      expect(getByText("Acceso Denegado")).toBeTruthy();
+      expect(userService.getAuditLogs).not.toHaveBeenCalled();
+    });
+
     it("muestra logs de auditoría con fecha Colombia y estado vacío", async () => {
+      (useAuth as jest.Mock).mockReturnValue({ role: "admin" });
       (userService.getAuditLogs as jest.Mock).mockResolvedValueOnce([
         {
           id: "log-1",

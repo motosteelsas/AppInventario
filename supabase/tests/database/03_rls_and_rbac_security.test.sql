@@ -3,7 +3,7 @@
 -- Verifica políticas RLS reales SIN utilizar service_role
 -- ==============================================================================
 BEGIN;
-SELECT plan(25);
+SELECT plan(29);
 
 -- Crear 4 usuarios controlados (admin, supervisor, warehouse, e inactivo)
 INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, aud, role)
@@ -38,27 +38,31 @@ SELECT set_config('request.jwt.claim.sub', '', true);
 SELECT set_config('request.jwt.claim.role', 'anon', true);
 SET LOCAL ROLE anon;
 
-SELECT is(
-  (SELECT COUNT(*)::INT FROM public.inventory),
-  0,
+SELECT throws_ok(
+  $$ SELECT COUNT(*)::INT FROM public.inventory $$,
+  '42501',
+  NULL,
   'anon no puede consultar registros de inventory'
 );
 
-SELECT is(
-  (SELECT COUNT(*)::INT FROM public.products),
-  0,
+SELECT throws_ok(
+  $$ SELECT COUNT(*)::INT FROM public.products $$,
+  '42501',
+  NULL,
   'anon no puede consultar registros de products'
 );
 
-SELECT is(
-  (SELECT COUNT(*)::INT FROM public.profiles),
-  0,
+SELECT throws_ok(
+  $$ SELECT COUNT(*)::INT FROM public.profiles $$,
+  '42501',
+  NULL,
   'anon no puede consultar registros de profiles'
 );
 
-SELECT is(
-  (SELECT COUNT(*)::INT FROM public.audit_logs),
-  0,
+SELECT throws_ok(
+  $$ SELECT COUNT(*)::INT FROM public.audit_logs $$,
+  '42501',
+  NULL,
   'anon no puede consultar audit_logs'
 );
 
@@ -99,11 +103,9 @@ SELECT lives_ok(
   'warehouse puede crear productos vía RPC'
 );
 
-SELECT throws_ok(
-  $$ SELECT public.update_product('99999999-9999-9999-9999-999999999999', 'Hackeado', NULL, 1, NULL) $$,
-  'P0001',
-  NULL,
-  'warehouse NO puede modificar datos generales de productos (solo admin)'
+SELECT lives_ok(
+  $$ SELECT public.update_product('99999999-9999-9999-9999-999999999999', 'Producto Seguridad Editado WH', NULL, 55000, NULL) $$,
+  'warehouse SÍ puede editar datos de productos vía RPC'
 );
 
 SELECT throws_ok(
@@ -149,6 +151,19 @@ SELECT throws_ok(
   'warehouse NO puede cambiar roles de usuarios'
 );
 
+SELECT is(
+  (SELECT COUNT(*)::INT FROM public.profiles),
+  1,
+  'warehouse solo puede consultar su propio perfil en profiles (no correos ni roles ajenos)'
+);
+
+SELECT throws_ok(
+  $$ DELETE FROM public.profiles WHERE id = '10000000-0000-0000-0000-000000000001' $$,
+  '42501',
+  NULL,
+  'warehouse no tiene privilegio DELETE directo sobre profiles'
+);
+
 -- ==============================================================================
 -- D. ROL SUPERVISOR
 -- ==============================================================================
@@ -163,11 +178,16 @@ SELECT ok(
   'supervisor SÍ puede consultar audit_logs vía RLS'
 );
 
+SELECT lives_ok(
+  $$ SELECT public.create_product('Producto Supervisor OK', NULL, 20000, 10000, 1, NULL) $$,
+  'supervisor SÍ puede crear productos vía RPC'
+);
+
 SELECT throws_ok(
-  $$ SELECT public.create_product('Producto Supervisor Fail', NULL, 20000, 10000, 1, NULL) $$,
+  $$ SELECT public.delete_product('99999999-9999-9999-9999-999999999999') $$,
   'P0001',
   NULL,
-  'supervisor NO puede crear productos'
+  'supervisor NO puede eliminar productos'
 );
 
 SELECT throws_ok(
@@ -180,27 +200,25 @@ SELECT throws_ok(
   'RLS bloquea INSERT directo en warehouses para supervisor'
 );
 
-SELECT throws_ok(
+SELECT lives_ok(
   $$
     SELECT public.create_inventory_movement(
       'receipt',
       'a0000000-0000-0000-0000-000000000001',
-      'SUP-FAIL',
-      'No permitido',
-      'idem-sup-fail',
+      'SUP-OK',
+      'Permitido para supervisor',
+      'idem-sup-ok',
       jsonb_build_array(jsonb_build_object('product_id', '99999999-9999-9999-9999-999999999999', 'quantity', 2, 'unit_cost', 1000))
     )
   $$,
-  'P0001',
-  NULL,
-  'supervisor NO puede ejecutar movimientos de inventario'
+  'supervisor SÍ puede registrar movimientos de inventario'
 );
 
 SELECT throws_ok(
   $$ SELECT public.update_user_role('30000000-0000-0000-0000-000000000003', 'admin') $$,
   'P0001',
   NULL,
-  'supervisor NO puede promover usuarios a rol admin'
+  'supervisor NO puede modificar roles de usuarios'
 );
 
 SELECT throws_ok(
@@ -210,9 +228,11 @@ SELECT throws_ok(
   'supervisor NO puede desactivar a un Administrador'
 );
 
-SELECT lives_ok(
+SELECT throws_ok(
   $$ SELECT public.update_user_role('30000000-0000-0000-0000-000000000003', 'supervisor') $$,
-  'supervisor SÍ puede gestionar roles entre warehouse y supervisor'
+  'P0001',
+  NULL,
+  'supervisor NO puede editar usuarios (solo Administrador)'
 );
 
 -- ==============================================================================
@@ -238,16 +258,18 @@ SELECT throws_ok(
   'admin NO puede desactivar su propia cuenta'
 );
 
-SELECT lives_ok(
+SELECT throws_ok(
   $$
     UPDATE public.inventory SET quantity = 9999 WHERE product_id = '99999999-9999-9999-9999-999999999999'
   $$,
-  'UPDATE directo sin política permisiva afecta 0 filas (bloqueado por RLS)'
+  '42501',
+  NULL,
+  'Privilegios mínimos y RLS bloquean UPDATE directo en inventory incluso como admin'
 );
 
 SELECT is(
   (SELECT quantity FROM public.inventory WHERE product_id = '99999999-9999-9999-9999-999999999999'),
-  10.0000::NUMERIC,
+  12.0000::NUMERIC,
   'RLS protege inventory incluso frente a UPDATE directo ejecutado como admin'
 );
 
@@ -259,6 +281,27 @@ SELECT throws_ok(
   '42501',
   NULL,
   'RLS bloquea INSERT directo en audit_logs incluso para admin (inmutabilidad)'
+);
+
+-- ==============================================================================
+-- F. TRIGGER handle_new_user(): anti-escalación de privilegios desde cliente
+-- ==============================================================================
+RESET ROLE;
+INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, aud, role)
+VALUES (
+  '50000000-0000-0000-0000-000000000005',
+  'attacker-signup@motosteel.test',
+  crypt('Pass123!', gen_salt('bf')),
+  now(),
+  '{"full_name":"Attacker","role":"admin"}'::jsonb,
+  'authenticated',
+  'authenticated'
+);
+
+SELECT is(
+  (SELECT role::TEXT FROM public.profiles WHERE id = '50000000-0000-0000-0000-000000000005'),
+  'warehouse',
+  'handle_new_user() ignora raw_user_meta_data->>role=admin y asigna warehouse'
 );
 
 SELECT * FROM finish();

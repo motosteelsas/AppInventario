@@ -10,6 +10,7 @@ function buildMockCreateClient(options: {
   callerError?: Error | null;
   callerProfile?: { role: string; is_active: boolean } | null;
   createUserResult?: { data: any; error: any };
+  onProfileUpsert?: (row: any) => void;
   onAuditInsert?: (row: any) => void;
 }) {
   let callIndex = 0;
@@ -40,6 +41,10 @@ function buildMockCreateClient(options: {
                 }),
               }),
             }),
+            upsert: async (row: any) => {
+              options.onProfileUpsert?.(row);
+              return { data: row, error: null };
+            },
           };
         }
         if (table === "audit_logs") {
@@ -170,7 +175,7 @@ Deno.test("Rechaza con 403 cuando un supervisor intenta crear un administrador",
   );
   assertEquals(res.status, 403);
   const body = await res.json();
-  assertEquals(body.error, "Un supervisor no puede crear administradores");
+  assertEquals(body.error, "Permiso denegado: solo el Administrador puede crear usuarios");
 });
 
 Deno.test("Rechaza con 400 si faltan campos obligatorios en el cuerpo", async () => {
@@ -190,9 +195,8 @@ Deno.test("Rechaza con 400 si faltan campos obligatorios en el cuerpo", async ()
   assertEquals(res.status, 400);
 });
 
-Deno.test("Permite a un supervisor crear un usuario warehouse y registra auditoría", async () => {
+Deno.test("Rechaza con 403 cuando un supervisor intenta crear un usuario warehouse", async () => {
   setupTestEnv();
-  let auditRecord: any = null;
   const req = new Request("http://localhost/create-user", {
     method: "POST",
     headers: { Authorization: "Bearer sup-token" },
@@ -208,23 +212,17 @@ Deno.test("Permite a un supervisor crear un usuario warehouse y registra auditor
     buildMockCreateClient({
       callerUser: { id: "sup-1" },
       callerProfile: { role: "supervisor", is_active: true },
-      onAuditInsert: (row) => {
-        auditRecord = row;
-      },
     })
   );
-  assertEquals(res.status, 200);
+  assertEquals(res.status, 403);
   const body = await res.json();
-  assertEquals(body.email, "operador@motosteel.test");
-  assertEquals(body.role, "warehouse");
-  assertExists(auditRecord);
-  assertEquals(auditRecord.action, "ADMIN_CREATE_USER");
-  assertEquals(auditRecord.user_id, "sup-1");
+  assertEquals(body.error, "Permiso denegado: solo el Administrador puede crear usuarios");
 });
 
-Deno.test("Permite a un admin crear otro admin y registra auditoría", async () => {
+Deno.test("Permite a un admin crear otro admin y asigna rol exacto en profiles + auditoría", async () => {
   setupTestEnv();
   let auditRecord: any = null;
+  let upsertedProfile: any = null;
   const req = new Request("http://localhost/create-user", {
     method: "POST",
     headers: { Authorization: "Bearer admin-token" },
@@ -240,6 +238,9 @@ Deno.test("Permite a un admin crear otro admin y registra auditoría", async () 
     buildMockCreateClient({
       callerUser: { id: "admin-1" },
       callerProfile: { role: "admin", is_active: true },
+      onProfileUpsert: (row) => {
+        upsertedProfile = row;
+      },
       onAuditInsert: (row) => {
         auditRecord = row;
       },
@@ -248,7 +249,39 @@ Deno.test("Permite a un admin crear otro admin y registra auditoría", async () 
   assertEquals(res.status, 200);
   const body = await res.json();
   assertEquals(body.role, "admin");
+  assertExists(upsertedProfile);
+  assertEquals(upsertedProfile.role, "admin");
   assertEquals(auditRecord.action, "ADMIN_CREATE_USER");
+});
+
+Deno.test("Permite a un admin crear usuario supervisor y bodega asignando el rol exacto en profiles", async () => {
+  setupTestEnv();
+  let upsertedProfile: any = null;
+  const req = new Request("http://localhost/create-user", {
+    method: "POST",
+    headers: { Authorization: "Bearer admin-token" },
+    body: JSON.stringify({
+      email: "sup-nuevo@motosteel.test",
+      password: "Password123!",
+      full_name: "Supervisor Nuevo",
+      role: "supervisor",
+    }),
+  });
+  const res = await handleCreateUser(
+    req,
+    buildMockCreateClient({
+      callerUser: { id: "admin-1" },
+      callerProfile: { role: "admin", is_active: true },
+      onProfileUpsert: (row) => {
+        upsertedProfile = row;
+      },
+    })
+  );
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.role, "supervisor");
+  assertExists(upsertedProfile);
+  assertEquals(upsertedProfile.role, "supervisor");
 });
 
 Deno.test("Retorna 400 sin registrar auditoría si Supabase Auth rechaza la creación", async () => {
@@ -279,4 +312,70 @@ Deno.test("Retorna 400 sin registrar auditoría si Supabase Auth rechaza la crea
   const body = await res.json();
   assertEquals(body.error, "User already registered");
   assertEquals(auditCalled, false);
+});
+
+Deno.test("Rechaza con 400 correo inválido, contraseña corta (< 6) o JSON malformado", async () => {
+  setupTestEnv();
+  const makeAdminClient = () =>
+    buildMockCreateClient({
+      callerUser: { id: "admin-1" },
+      callerProfile: { role: "admin", is_active: true },
+    });
+
+  const badEmailRes = await handleCreateUser(
+    new Request("http://localhost/create-user", {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token" },
+      body: JSON.stringify({
+        email: "no-es-correo",
+        password: "Password123!",
+        full_name: "Operador",
+        role: "warehouse",
+      }),
+    }),
+    makeAdminClient()
+  );
+  assertEquals(badEmailRes.status, 400);
+
+  const shortPassRes = await handleCreateUser(
+    new Request("http://localhost/create-user", {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token" },
+      body: JSON.stringify({
+        email: "ok@motosteel.test",
+        password: "123",
+        full_name: "Operador",
+        role: "warehouse",
+      }),
+    }),
+    makeAdminClient()
+  );
+  assertEquals(shortPassRes.status, 400);
+
+  const badJsonRes = await handleCreateUser(
+    new Request("http://localhost/create-user", {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token" },
+      body: "{json-roto",
+    }),
+    makeAdminClient()
+  );
+  assertEquals(badJsonRes.status, 400);
+});
+
+Deno.test("Respeta ALLOWED_ORIGIN para cabeceras CORS cuando está configurado", async () => {
+  setupTestEnv();
+  Deno.env.set("ALLOWED_ORIGIN", "https://moto-steel.vercel.app");
+  try {
+    const res = await handleCreateUser(
+      new Request("http://localhost/create-user", { method: "OPTIONS" })
+    );
+    assertEquals(res.status, 200);
+    assertEquals(
+      res.headers.get("Access-Control-Allow-Origin"),
+      "https://moto-steel.vercel.app"
+    );
+  } finally {
+    Deno.env.delete("ALLOWED_ORIGIN");
+  }
 });

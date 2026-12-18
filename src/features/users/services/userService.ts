@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { UserRole } from "@/types/database";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/constants/config";
+import { fetchWithTimeout } from "@/utils/fetchWithTimeout";
 
 export interface UserItem {
   id: string;
@@ -64,19 +65,54 @@ export const userService = {
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData?.session?.access_token;
 
-    const response = await fetch(`${SUPABASE_URL}/functions/v1/create-user`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(params),
-    });
+    if (!token) {
+      throw new Error("Tu sesión ha expirado. Inicia sesión nuevamente para crear usuarios.");
+    }
 
-    const result = await response.json();
+    let response: Response;
+    try {
+      response = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/create-user`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(params),
+      });
+    } catch (networkErr: any) {
+      const rawMsg = String(networkErr?.message || "");
+      if (networkErr?.name === "AbortError") {
+        throw new Error(
+          "La solicitud tardó demasiado. Verifica tu conexión e intenta nuevamente."
+        );
+      }
+      if (
+        rawMsg.includes("Failed to fetch") ||
+        rawMsg.includes("Network request failed") ||
+        rawMsg.includes("Load failed")
+      ) {
+        throw new Error(
+          "No se pudo conectar con el servicio de creación de usuarios. Verifica tu conexión y que la Edge Function 'create-user' esté desplegada en Supabase."
+        );
+      }
+      throw new Error(rawMsg || "Error de red al intentar crear el usuario.");
+    }
+
+    let result: any = {};
+    try {
+      result = await response.json();
+    } catch {
+      result = {};
+    }
+
     if (!response.ok) {
-      throw new Error(result.error || "Error al crear usuario.");
+      if (response.status === 404 || result?.code === "NOT_FOUND") {
+        throw new Error(
+          "La función 'create-user' no está desplegada en Supabase. Despliega la Edge Function para habilitar la creación de usuarios."
+        );
+      }
+      throw new Error(result?.error || result?.message || "Error al crear usuario.");
     }
     return result;
   },
@@ -95,7 +131,7 @@ export const userService = {
     return !!data;
   },
 
-  // Desactivar usuario
+  // Desactivar usuario (exclusivo Admin)
   async deactivateUser(userId: string): Promise<boolean> {
     const { data, error } = await supabase.rpc("deactivate_user", {
       p_user_id: userId,
@@ -103,6 +139,19 @@ export const userService = {
 
     if (error) {
       console.error("Error al desactivar usuario:", error);
+      throw error;
+    }
+    return !!data;
+  },
+
+  // Reactivar usuario desactivado (exclusivo Admin)
+  async reactivateUser(userId: string): Promise<boolean> {
+    const { data, error } = await supabase.rpc("reactivate_user", {
+      p_user_id: userId,
+    });
+
+    if (error) {
+      console.error("Error al reactivar usuario:", error);
       throw error;
     }
     return !!data;
@@ -152,13 +201,15 @@ export const userService = {
     }));
   },
 
-  // Consultar movimientos realizados por un usuario
-  async getUserMovements(userId: string) {
+  // Consultar movimientos realizados por un usuario (acotado para evitar cargas ilimitadas)
+  async getUserMovements(userId: string, options?: { limit?: number }) {
+    const limit = Math.max(options?.limit ?? 100, 1);
     const { data, error } = await supabase
       .from("inventory_movements")
       .select("id, movement_number, movement_type, status, created_at, reference, notes")
       .eq("user_id", userId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
     if (error) {
       console.error("Error al obtener movimientos del usuario:", error);
