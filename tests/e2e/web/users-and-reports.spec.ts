@@ -53,14 +53,15 @@ test.describe("Flujos E2E Web: Usuarios, Permisos RBAC y Reportes PDF", () => {
       .toBe(1);
   });
 
-  test("RBAC Web: Personal de Bodega NO visualiza pestañas de Reportes ni Personal", async ({
+  test("RBAC Web: Personal de Bodega solo visualiza Productos, Movimientos, Stock y Devoluciones", async ({
     page,
   }) => {
     const state = createInitialMockState("warehouse");
     await setupSafeSupabaseMock(page, state);
 
     await loginAs(page, E2E_CONFIG.warehouseEmail, E2E_CONFIG.warehousePassword);
-    await expect(page.getByText("Operaciones de Inventario")).toBeVisible();
+    await expect(page.getByText("Productos", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Inicio", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Reportes", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Personal", { exact: true })).toHaveCount(0);
   });

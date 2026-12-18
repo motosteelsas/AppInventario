@@ -45,131 +45,14 @@ describe("Formularios de Registro y Recuperación de Contraseña", () => {
   });
 
   describe("RegisterScreen", () => {
-    it("valida campos obligatorios, longitud de contraseña y coincidencia", async () => {
-      const { getByPlaceholderText, getByText } = await render(<RegisterScreen />);
+    it("bloquea el auto-registro público, no invoca signUp y redirige al login", async () => {
+      const { getByText } = await render(<RegisterScreen />);
 
-      // 1. Campos vacíos
-      await fireEvent.press(getByText("Crear Cuenta Ahora"));
-      expect(
-        getByText("Por favor complete todos los campos obligatorios.")
-      ).toBeTruthy();
-
-      // 2. Contraseña menor a 6 caracteres
-      await fireEvent.changeText(
-        getByPlaceholderText("Nombre y Apellidos"),
-        "Nuevo Admin"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("admin@motosteel.com"),
-        "nuevo@motosteel.com"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("Mínimo 6 caracteres"),
-        "123"
-      );
-      await fireEvent.press(getByText("Crear Cuenta Ahora"));
-      expect(
-        getByText("La contraseña debe tener al menos 6 caracteres.")
-      ).toBeTruthy();
-
-      // 3. Contraseñas no coinciden
-      await fireEvent.changeText(
-        getByPlaceholderText("Mínimo 6 caracteres"),
-        "Secret123"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("Repite la contraseña"),
-        "OtraClave"
-      );
-      await fireEvent.press(getByText("Crear Cuenta Ahora"));
-      expect(getByText("Las contraseñas no coinciden.")).toBeTruthy();
+      expect(getByText("Registro Público Deshabilitado")).toBeTruthy();
       expect(supabase.auth.signUp).not.toHaveBeenCalled();
-    });
 
-    it("registra usuario, crea perfil admin y redirige al login en caso exitoso", async () => {
-      jest.useFakeTimers();
-      (supabase.auth.signUp as jest.Mock).mockResolvedValueOnce({
-        data: { user: { id: "new-admin-id" } },
-        error: null,
-      });
-      const upsertMock = jest.fn().mockResolvedValueOnce({ error: null });
-      (supabase.from as jest.Mock).mockReturnValueOnce({ upsert: upsertMock });
-
-      const { getByPlaceholderText, getByText } = await render(<RegisterScreen />);
-
-      await fireEvent.changeText(
-        getByPlaceholderText("Nombre y Apellidos"),
-        "Laura MotoSteel"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("admin@motosteel.com"),
-        "  LAURA@MotoSteel.COM "
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("Mínimo 6 caracteres"),
-        "ClaveSegura123"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("Repite la contraseña"),
-        "ClaveSegura123"
-      );
-
-      await fireEvent.press(getByText("Crear Cuenta Ahora"));
-
-      await waitFor(() => {
-        expect(supabase.auth.signUp).toHaveBeenCalledWith({
-          email: "laura@motosteel.com",
-          password: "ClaveSegura123",
-          options: { data: { full_name: "Laura MotoSteel" } },
-        });
-        expect(upsertMock).toHaveBeenCalledWith({
-          id: "new-admin-id",
-          email: "laura@motosteel.com",
-          full_name: "Laura MotoSteel",
-          role: "admin",
-          is_active: true,
-        });
-        expect(
-          getByText("¡Cuenta creada exitosamente! Redirigiendo al login...")
-        ).toBeTruthy();
-      });
-
-      jest.advanceTimersByTime(1500);
+      await fireEvent.press(getByText("Volver al Inicio de Sesión"));
       expect(router.replace).toHaveBeenCalledWith("/(auth)/login");
-      jest.useRealTimers();
-    });
-
-    it("muestra error cuando Supabase Auth rechaza el registro", async () => {
-      (supabase.auth.signUp as jest.Mock).mockResolvedValueOnce({
-        data: { user: null },
-        error: new Error("User already registered"),
-      });
-
-      const { getByPlaceholderText, getByText } = await render(<RegisterScreen />);
-
-      await fireEvent.changeText(
-        getByPlaceholderText("Nombre y Apellidos"),
-        "Laura"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("admin@motosteel.com"),
-        "laura@motosteel.com"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("Mínimo 6 caracteres"),
-        "ClaveSegura123"
-      );
-      await fireEvent.changeText(
-        getByPlaceholderText("Repite la contraseña"),
-        "ClaveSegura123"
-      );
-      await fireEvent.press(getByText("Crear Cuenta Ahora"));
-
-      await waitFor(() => {
-        expect(
-          getByText("Este correo electrónico ya se encuentra registrado.")
-        ).toBeTruthy();
-      });
     });
   });
 

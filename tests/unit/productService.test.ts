@@ -200,4 +200,45 @@ describe("productService", () => {
       p_sort_by: "sale_price_desc",
     });
   });
+
+  it("consulta existencias puntuales de un producto vía getProductInventoryById", async () => {
+    const eqMock = jest.fn().mockResolvedValueOnce({
+      data: [
+        {
+          product_id: "prod-1",
+          warehouse_id: "wh-1",
+          quantity: 5,
+          average_cost: 40000,
+          updated_at: "2026-12-10T10:00:00Z",
+          warehouses: { name: "Bodega Principal" },
+          products: {
+            name: "Bomba delantera 3D",
+            variant: "Negra",
+            brand: "Bajaj",
+            motorcycle_reference: "Pulsar NS 200",
+            description: null,
+            sale_price: 75000,
+          },
+        },
+      ],
+      error: null,
+    });
+    const selectMock = jest.fn(() => ({ eq: eqMock }));
+    (supabase.from as jest.Mock).mockReturnValueOnce({ select: selectMock });
+
+    const res = await productService.getProductInventoryById("prod-1");
+
+    expect(supabase.from).toHaveBeenCalledWith("inventory");
+    expect(eqMock).toHaveBeenCalledWith("product_id", "prod-1");
+    expect(res).toEqual([
+      expect.objectContaining({
+        product_id: "prod-1",
+        product_name: "Bomba delantera 3D",
+        warehouse_name: "Bodega Principal",
+        quantity: 5,
+        average_cost: 40000,
+        total_value: 200000,
+      }),
+    ]);
+  });
 });

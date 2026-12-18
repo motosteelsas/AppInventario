@@ -2,6 +2,8 @@ import { supabase } from "@/lib/supabase";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { formatColombiaDate } from "@/utils/dateFormat";
+import { formatCopCurrency } from "@/utils/currencyFormat";
+import { getMovementTypeLabel } from "@/constants/movementTypes";
 
 export interface InventorySummaryKPIs {
   total_products: number;
@@ -35,12 +37,6 @@ export const reportService = {
   // Generar y compartir reporte PDF de Existencias Actuales y Valorización
   async exportInventoryReportPDF(items: any[], summary: InventorySummaryKPIs) {
     const nowFormatted = formatColombiaDate(new Date(), { withSeconds: true });
-    const formatCurrency = (val: number) =>
-      new Intl.NumberFormat("es-CO", {
-        style: "currency",
-        currency: "COP",
-        maximumFractionDigits: 0,
-      }).format(val);
 
     const totalSaleValue = items.reduce(
       (sum, it) => sum + Number(it.quantity || 0) * Number(it.sale_price || 0),
@@ -53,9 +49,9 @@ export const reportService = {
         <tr style="border-bottom: 1px solid #E5E7EB; ${idx % 2 === 0 ? "background-color: #F9FAFB;" : ""}">
           <td style="padding: 10px; font-size: 12px; color: #121212;">${it.product_name}${it.product_variant ? ` <span style="background:#111111;color:#EAD32D;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:bold;margin-left:4px;">${it.product_variant}</span>` : ""}</td>
           <td style="padding: 10px; font-size: 12px; text-align: center; font-weight: bold; color: #121212;">${Math.round(Number(it.quantity)).toLocaleString("es-CO")}</td>
-          <td style="padding: 10px; font-size: 12px; text-align: right; color: #121212;">${formatCurrency(Number(it.average_cost))}</td>
-          <td style="padding: 10px; font-size: 12px; text-align: right; color: #A16207;">${formatCurrency(Number(it.sale_price || 0))}</td>
-          <td style="padding: 10px; font-size: 12px; text-align: right; font-weight: bold; color: #059669;">${formatCurrency(Number(it.total_value))}</td>
+          <td style="padding: 10px; font-size: 12px; text-align: right; color: #121212;">${formatCopCurrency(Number(it.average_cost))}</td>
+          <td style="padding: 10px; font-size: 12px; text-align: right; color: #A16207;">${formatCopCurrency(Number(it.sale_price || 0))}</td>
+          <td style="padding: 10px; font-size: 12px; text-align: right; font-weight: bold; color: #059669;">${formatCopCurrency(Number(it.total_value))}</td>
         </tr>
       `
       )
@@ -103,11 +99,11 @@ export const reportService = {
             </div>
             <div class="kpi-card">
               <div class="kpi-label">Costo Total Inventario</div>
-              <div class="kpi-value" style="color: #059669;">${formatCurrency(summary.total_value)}</div>
+              <div class="kpi-value" style="color: #059669;">${formatCopCurrency(summary.total_value)}</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label">Valor Total (Venta)</div>
-              <div class="kpi-value" style="color: #A16207;">${formatCurrency(totalSaleValue)}</div>
+              <div class="kpi-value" style="color: #A16207;">${formatCopCurrency(totalSaleValue)}</div>
             </div>
           </div>
 
@@ -146,27 +142,9 @@ export const reportService = {
   // Generar y compartir reporte PDF de Historial de Movimientos
   async exportMovementsReportPDF(movements: any[]) {
     const nowFormatted = formatColombiaDate(new Date(), { withSeconds: true });
-    const formatCurrency = (val: number) =>
-      new Intl.NumberFormat("es-CO", {
-        style: "currency",
-        currency: "COP",
-        maximumFractionDigits: 0,
-      }).format(val);
 
-    const translateMovementType = (type: string) => {
-      switch (type) {
-        case "receipt":
-          return "ENTRADA";
-        case "issue":
-          return "SALIDA";
-        case "adjustment_in":
-          return "AJUSTE (+)";
-        case "adjustment_out":
-          return "AJUSTE (-)";
-        default:
-          return type;
-      }
-    };
+    const translateMovementType = (type: string) =>
+      getMovementTypeLabel(type).toUpperCase();
 
     const rowsHtml = movements
       .map(
@@ -177,7 +155,7 @@ export const reportService = {
           <td style="padding: 8px; font-size: 11px; color: #121212;">${formatColombiaDate(m.created_at)}</td>
           <td style="padding: 8px; font-size: 11px; color: #121212;">${m.user_name}</td>
           <td style="padding: 8px; font-size: 11px; text-align: center;">${m.total_items}</td>
-          <td style="padding: 8px; font-size: 11px; text-align: right; font-weight: bold; color: #121212;">${formatCurrency(m.total_movement_cost)}</td>
+          <td style="padding: 8px; font-size: 11px; text-align: right; font-weight: bold; color: #121212;">${formatCopCurrency(m.total_movement_cost)}</td>
         </tr>
       `
       )

@@ -56,8 +56,8 @@ describe("WebHeader (Navegación fija y visibilidad RBAC)", () => {
     expect(router.push).toHaveBeenCalledWith("/reports");
   });
 
-  it("oculta Reportes y Personal para el rol Personal de Bodega (warehouse)", async () => {
-    (useSegments as jest.Mock).mockReturnValue(["(warehouse)"]);
+  it("muestra únicamente Productos, Movimientos, Stock y Devoluciones para el rol Bodega (warehouse)", async () => {
+    (useSegments as jest.Mock).mockReturnValue(["products"]);
     (useAuth as jest.Mock).mockReturnValue({
       session: { access_token: "tok" },
       profile: { full_name: "Luis Bodega", email: "bodega@motosteel.com" },
@@ -67,6 +67,7 @@ describe("WebHeader (Navegación fija y visibilidad RBAC)", () => {
 
     const { getByText, queryByText } = await render(<WebHeader />);
 
+    expect(queryByText("Inicio")).toBeNull();
     expect(getByText("Productos")).toBeTruthy();
     expect(getByText("Movimientos")).toBeTruthy();
     expect(getByText("Stock")).toBeTruthy();

@@ -1,18 +1,16 @@
 import React, { useState } from "react";
 import { Modal, Pressable, Text, TouchableOpacity, View } from "react-native";
 import { router, useSegments } from "expo-router";
+import { LayoutDashboard, MoreHorizontal, X } from "lucide-react-native";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import {
-  ArrowRightLeft,
-  Boxes,
-  FileText,
-  LayoutDashboard,
-  MoreHorizontal,
-  Package,
-  RotateCcw,
-  Users,
-  X,
-} from "lucide-react-native";
+  APP_NAV_ITEMS,
+  canSeeAdminNavigation,
+  getDashboardRouteForRole,
+  isNavSegmentActive,
+} from "@/constants/navigation";
+
+const MOBILE_PRIMARY_ORDER = ["products", "inventory", "movements", "returns"];
 
 /**
  * Barra de navegación inferior exclusiva para dispositivos móviles (oculta en md+).
@@ -28,25 +26,18 @@ export function MobileNavBar() {
   }
 
   const currentSegment = segments[0] || "";
-  const canSeeAdminMenu = role === "admin" || role === "supervisor";
+  const canSeeAdminMenu = canSeeAdminNavigation(role);
+  const dashboardRoute = getDashboardRouteForRole(role);
+  const dashboardActive = isNavSegmentActive(currentSegment, "dashboard");
 
-  const getDashboardRoute = () => {
-    if (role === "admin") return "/(admin)";
-    if (role === "supervisor") return "/(supervisor)";
-    return "/(warehouse)";
-  };
+  const primaryTabs = MOBILE_PRIMARY_ORDER.map((seg) =>
+    APP_NAV_ITEMS.find((it) => it.segment === seg)
+  ).filter((item): item is (typeof APP_NAV_ITEMS)[number] => Boolean(item));
 
-  const isActive = (route: string) => {
-    if (route === "dashboard") {
-      return (
-        !currentSegment ||
-        currentSegment === "(admin)" ||
-        currentSegment === "(supervisor)" ||
-        currentSegment === "(warehouse)"
-      );
-    }
-    return currentSegment === route;
-  };
+  const adminModalItems = APP_NAV_ITEMS.filter((item) => item.adminOnly);
+  const moreActive =
+    isNavSegmentActive(currentSegment, "reports") ||
+    isNavSegmentActive(currentSegment, "users");
 
   return (
     <>
@@ -54,90 +45,44 @@ export function MobileNavBar() {
         testID="mobile-nav-bar"
         className="flex md:hidden flex-row items-center justify-around bg-brand-black border-t border-neutral-800 px-1 py-2"
       >
-        <TouchableOpacity
-          onPress={() => router.replace(getDashboardRoute() as any)}
-          className="items-center px-2 py-1"
-        >
-          <LayoutDashboard
-            size={18}
-            color={isActive("dashboard") ? "#EAD32D" : "#9CA3AF"}
-          />
-          <Text
-            className={`text-[10px] font-bold mt-0.5 ${
-              isActive("dashboard") ? "text-brand-gold" : "text-neutral-300"
-            }`}
+        {canSeeAdminMenu ? (
+          <TouchableOpacity
+            onPress={() => router.replace(dashboardRoute as any)}
+            className="items-center px-2 py-1"
           >
-            Inicio
-          </Text>
-        </TouchableOpacity>
+            <LayoutDashboard
+              size={18}
+              color={dashboardActive ? "#EAD32D" : "#9CA3AF"}
+            />
+            <Text
+              className={`text-[10px] font-bold mt-0.5 ${
+                dashboardActive ? "text-brand-gold" : "text-neutral-300"
+              }`}
+            >
+              Inicio
+            </Text>
+          </TouchableOpacity>
+        ) : null}
 
-        <TouchableOpacity
-          onPress={() => router.push("/products")}
-          className="items-center px-2 py-1"
-        >
-          <Package
-            size={18}
-            color={isActive("products") ? "#EAD32D" : "#9CA3AF"}
-          />
-          <Text
-            className={`text-[10px] font-bold mt-0.5 ${
-              isActive("products") ? "text-brand-gold" : "text-neutral-300"
-            }`}
-          >
-            Productos
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => router.push("/inventory")}
-          className="items-center px-2 py-1"
-        >
-          <Boxes
-            size={18}
-            color={isActive("inventory") ? "#EAD32D" : "#9CA3AF"}
-          />
-          <Text
-            className={`text-[10px] font-bold mt-0.5 ${
-              isActive("inventory") ? "text-brand-gold" : "text-neutral-300"
-            }`}
-          >
-            Stock
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => router.push("/movements")}
-          className="items-center px-2 py-1"
-        >
-          <ArrowRightLeft
-            size={18}
-            color={isActive("movements") ? "#EAD32D" : "#9CA3AF"}
-          />
-          <Text
-            className={`text-[10px] font-bold mt-0.5 ${
-              isActive("movements") ? "text-brand-gold" : "text-neutral-300"
-            }`}
-          >
-            Kardex
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => router.push("/returns" as any)}
-          className="items-center px-2 py-1"
-        >
-          <RotateCcw
-            size={18}
-            color={isActive("returns") ? "#EAD32D" : "#9CA3AF"}
-          />
-          <Text
-            className={`text-[10px] font-bold mt-0.5 ${
-              isActive("returns") ? "text-brand-gold" : "text-neutral-300"
-            }`}
-          >
-            Devoluc.
-          </Text>
-        </TouchableOpacity>
+        {primaryTabs.map(({ segment, route, mobileLabel, Icon }) => {
+          const active = isNavSegmentActive(currentSegment, segment);
+          return (
+            <TouchableOpacity
+              key={segment}
+              onPress={() => router.push(route as any)}
+              className="items-center px-2 py-1"
+            >
+              <Icon size={18} color={active ? "#EAD32D" : "#9CA3AF"} />
+              <Text
+                className={`text-[10px] font-bold mt-0.5 ${
+                  active ? "text-brand-gold" : "text-neutral-300"
+                }`}
+              >
+                {mobileLabel}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
 
         {canSeeAdminMenu ? (
           <TouchableOpacity
@@ -147,15 +92,11 @@ export function MobileNavBar() {
           >
             <MoreHorizontal
               size={18}
-              color={
-                isActive("reports") || isActive("users") ? "#EAD32D" : "#9CA3AF"
-              }
+              color={moreActive ? "#EAD32D" : "#9CA3AF"}
             />
             <Text
               className={`text-[10px] font-bold mt-0.5 ${
-                isActive("reports") || isActive("users")
-                  ? "text-brand-gold"
-                  : "text-neutral-300"
+                moreActive ? "text-brand-gold" : "text-neutral-300"
               }`}
             >
               Más
@@ -193,31 +134,26 @@ export function MobileNavBar() {
               </View>
 
               <View className="gap-2.5 pb-4">
-                <TouchableOpacity
-                  onPress={() => {
-                    setMoreOpen(false);
-                    router.push("/reports");
-                  }}
-                  className="flex-row items-center p-3.5 rounded-2xl bg-gray-50 border border-brand-border"
-                >
-                  <FileText size={18} color="#A16207" />
-                  <Text className="text-sm font-bold text-brand-black ml-3">
-                    Reportes PDF y Valorización
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => {
-                    setMoreOpen(false);
-                    router.push("/users");
-                  }}
-                  className="flex-row items-center p-3.5 rounded-2xl bg-gray-50 border border-brand-border"
-                >
-                  <Users size={18} color="#121212" />
-                  <Text className="text-sm font-bold text-brand-black ml-3">
-                    Personal y Auditoría
-                  </Text>
-                </TouchableOpacity>
+                {adminModalItems.map(
+                  ({ segment, route, mobileModalLabel, webLabel, Icon }) => (
+                    <TouchableOpacity
+                      key={segment}
+                      onPress={() => {
+                        setMoreOpen(false);
+                        router.push(route as any);
+                      }}
+                      className="flex-row items-center p-3.5 rounded-2xl bg-gray-50 border border-brand-border"
+                    >
+                      <Icon
+                        size={18}
+                        color={segment === "reports" ? "#A16207" : "#121212"}
+                      />
+                      <Text className="text-sm font-bold text-brand-black ml-3">
+                        {mobileModalLabel || webLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  )
+                )}
               </View>
             </Pressable>
           </Pressable>

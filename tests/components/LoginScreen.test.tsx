@@ -63,14 +63,12 @@ describe("LoginScreen (Formulario de autenticación)", () => {
     });
   });
 
-  it("navega a recuperación de contraseña y registro al presionar los enlaces", async () => {
-    const { getByText } = await render(<LoginScreen />);
+  it("navega a recuperación de contraseña y no muestra registro público", async () => {
+    const { getByText, queryByText } = await render(<LoginScreen />);
 
     await fireEvent.press(getByText("¿Olvidó su contraseña? Recupérela aquí"));
     expect(router.push).toHaveBeenCalledWith("/(auth)/forgot-password");
-
-    await fireEvent.press(getByText("¿No tienes cuenta? Regístrate aquí"));
-    expect(router.push).toHaveBeenCalledWith("/(auth)/register");
+    expect(queryByText(/Regístrate/i)).toBeNull();
   });
 
   it("permite alternar la visibilidad de la contraseña con el botón del ojo", async () => {
